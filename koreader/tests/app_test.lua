@@ -95,3 +95,42 @@ t.test("a short quote at the server's XPointer is still recognised", function()
     t.eq(target("Chapter 3"), "percent")
     t.eq(target("Chap"), "percent")
 end)
+
+t.test("a place read on this Kobo shows at once, and a finished book stays finished near its end", function()
+    local s = open()
+    local other = "00000002-0000-4000-8000-000000000002"
+    for i, id in ipairs({ ID, other }) do
+        s:put_book(records.book({ id = id, title = "x", added_at = "2027-01-0" .. i .. "T00:00:00.000Z",
+            file = { sha256 = string.rep("a", 64), size = 1 } }))
+    end
+    t.eq(s:page(0, 2)[1].id, other, "newest first")
+    local at = { file_sha256 = string.rep("a", 64), spine_index = 0, total_progression = 0.4 }
+    sync.queue_position(s, ID, at)
+    t.eq(s:page(0, 2)[1].id, ID, "the book being read comes first")
+    t.eq(s:reading(ID).state.status, "reading")
+    s:put_reading({ book_id = ID, status = "finished", status_at = "" })
+    at.total_progression = 0.99
+    sync.queue_position(s, ID, at)
+    t.eq(s:reading(ID).state.status, "finished")
+    at.total_progression = 0.2
+    sync.queue_position(s, ID, at)
+    t.eq(s:reading(ID).state.status, "reading")
+    s:close()
+end)
+
+t.test("a bookmark with no XPointer is placed by its share of the chapter", function()
+    local locator = require("babel/locator")
+    local starts = { 1, 11, 31 }
+    local doc = {
+        getPageCount = function() return 40 end,
+        isXPointerInDocument = function(_, xp) return starts[tonumber(xp:match("%[(%d+)%]$"))] ~= nil end,
+        getPageFromXPointer = function(_, xp) return starts[tonumber(xp:match("%[(%d+)%]$"))] end,
+        getPageXPointer = function(_, page) return page end,
+    }
+    t.eq(locator.near(doc, { spine_index = 1, progression = 0.5 }), 21)
+    t.eq(locator.near(doc, { spine_index = 1, progression = 1 }), 30)
+    t.eq(locator.near(doc, { spine_index = 2, progression = 0 }), 31)
+    t.eq(locator.near(doc, { total_progression = 0.5 }), 21)
+    t.eq(locator.near(doc, { spine_index = 9, progression = 0.5, total_progression = 1 }), 40)
+    t.eq(locator.near(doc, {}), nil)
+end)

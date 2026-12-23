@@ -165,7 +165,10 @@ end
 -- One screen of the library: books with their reading state.
 function Store:page(offset, limit, search, only_local)
     local where, pattern = filter(search, only_local)
-    local sql = SELECT_BOOK .. where .. " ORDER BY added_at DESC, id LIMIT ? OFFSET ?"
+    -- What is being read comes first, the latest on top; then the newest books.
+    local sql = SELECT_BOOK .. "LEFT JOIN reading ON reading.book_id = books.id " .. where
+        .. [[ ORDER BY CASE WHEN json_extract(reading.data, '$.status') = 'reading'
+            THEN json_extract(reading.data, '$.read_at') END DESC, added_at DESC, id LIMIT ? OFFSET ?]]
     if pattern then return self:rows(sql, BOOK, pattern, limit, offset) end
     return self:rows(sql, BOOK, limit, offset)
 end

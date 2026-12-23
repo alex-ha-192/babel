@@ -50,6 +50,31 @@ function locator.target(doc, l, sha256, normalized)
     if l.total_progression then return "percent", l.total_progression * 100 end
 end
 
+local function chapter_page(doc, n)
+    local xp = "/body/DocFragment[" .. n .. "]"
+    if doc:isXPointerInDocument(xp) then return doc:getPageFromXPointer(xp) end
+    -- A book with one chapter gives it no number.
+    if n == 1 and doc:isXPointerInDocument("/body/DocFragment") then return 1 end
+end
+
+-- Where a page bookmark goes when the server has no XPointer for it, as with a
+-- bookmark made on the phone without any text: the page at the same share of
+-- the chapter, or failing that of the book. An XPointer, or nil.
+function locator.near(doc, l)
+    local pages = doc:getPageCount()
+    local page
+    local n = l.spine_index and math.floor(l.spine_index) + 1
+    local first = l.progression and n and chapter_page(doc, n)
+    if first then
+        local after = chapter_page(doc, n + 1) or pages + 1
+        page = math.min(first + math.floor(l.progression * (after - first) + 0.001), after - 1)
+        page = math.max(page, first)
+    elseif l.total_progression then
+        page = math.floor(l.total_progression * pages + 0.001) + 1
+    end
+    if page then return doc:getPageXPointer(math.max(1, math.min(page, pages))) end
+end
+
 -- The range for a server highlight, only when its text is really there (K-13).
 function locator.range(doc, l, sha256, normalized)
     if not normalized or not l or l.file_sha256 ~= sha256 then return nil end

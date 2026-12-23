@@ -107,24 +107,33 @@ local function scenario()
                                    drawer = "lighten", color = "green" }
     ui.highlight:saveHighlight()
     ui.highlight:clear()
+    ui.bookmark:toggleBookmark()
     close()
     wait_until("the queue to empty", function() idle(); return app.store:queue_count() == 0 end)
     local reply = phone_sync({})
     local reading, highlight
     for _, r in ipairs(reply.reading) do if r.book_id == book.id then reading = r end end
-    for _, h in ipairs(reply.highlights) do if h.book_id == book.id and not h.deleted then highlight = h end end
+    local bookmark
+    for _, h in ipairs(reply.highlights) do
+        if h.book_id == book.id and not h.deleted then
+            if h.highlight.kind == "bookmark" then bookmark = h else highlight = h end
+        end
+    end
+    assert(bookmark, "no bookmark on the server")
+    t.eq(bookmark.highlight.locator.precision, "exact", "bookmark")
+    assert(bookmark.highlight.locator.progression, "the phone cannot find the bookmark")
     assert(reading and reading.locator, "no position on the server")
     t.eq(reading.locator.precision, "exact", "position")
     assert(reading.locator.href and reading.locator.progression)
     assert(highlight, "no highlight on the server")
     t.eq(highlight.highlight.locator.precision, "exact", "highlight")
     t.eq(highlight.highlight.color, "green")
-    step("the server placed the Kobo's position and highlight exactly")
+    step("the server placed the Kobo's position, highlight and bookmark exactly")
 
     -- Phone to Kobo: only what a phone knows, no XPointer.
     local where = reading.locator
     local mine = highlight.highlight.locator
-    local theirs = ids.uuid()
+    local theirs, marked = ids.uuid(), ids.uuid()
     wait(1.1)
     reply = phone_sync({
         { op_id = ids.uuid(), type = "position", book_id = book.id, at = ids.now(), locator = {
@@ -134,6 +143,11 @@ local function scenario()
             id = theirs, kind = "highlight", created_at = ids.now(), color = "blue", locator = {
                 file_sha256 = where.file_sha256, spine_index = 1, href = "b.xhtml", progression = 0.01,
                 total_progression = 0.5, text = { exact = "Chapter 2" } } } },
+        -- A bookmark as the phone app 0.1.0 sends it: no text.
+        { op_id = ids.uuid(), type = "highlight_put", book_id = book.id, at = ids.now(), highlight = {
+            id = marked, kind = "bookmark", created_at = ids.now(), color = "yellow", locator = {
+                file_sha256 = where.file_sha256, spine_index = 1, href = "b.xhtml", progression = 0.5,
+                total_progression = 0.75 } } },
     })
     for _, r in ipairs(reply.results) do t.eq(r.outcome, "applied", r.reason) end
     local converted
@@ -143,12 +157,17 @@ local function scenario()
     app:request_sync()
     idle()
     ui, babel = open()
-    wait_until("their highlight", function() return #ui.annotation.annotations == 2 end)
+    wait_until("their highlight", function() return #ui.annotation.annotations == 4 end)
     local found
     for _, item in ipairs(ui.annotation.annotations) do
         if item.color == "blue" then found = item end
         if item.color == "green" then t.eq(item.pos0, mine.xpointer) end
     end
+    local placed = 0
+    for _, item in ipairs(ui.annotation.annotations) do
+        if not item.drawer and require("babel/position").spine_index(item.page) == 1 then placed = placed + 1 end
+    end
+    t.eq(placed, 1, "the phone's bookmark is in chapter 2")
     t.eq(found and ui.document:getTextFromXPointers(found.pos0, found.pos1), "Chapter 2")
     t.eq(require("babel/position").spine_index(ui.rolling.xpointer), 1, "followed into chapter 2")
     step("the Kobo followed the phone and placed its highlight")

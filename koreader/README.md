@@ -4,6 +4,20 @@ Your Babel library on a Kobo: browse, download, and keep your place and
 highlights in step with your phone. Written for a Kobo Libra 2 on KOReader
 v2026.07.1. **Not yet tried on a real Kobo.**
 
+## Update
+
+Replace the folder `.adds/koreader/plugins/babel.koplugin` with the new one and
+restart KOReader. The sign-in, downloaded books, highlights and bookmarks are
+kept elsewhere, so the Kobo stays connected. The version is shown at the bottom
+of the library's menu.
+
+## Bookmarks
+
+KOReader does this part itself: tap the top right corner of a page to bookmark
+it (the corner folds), and find the list under the menu's first tab,
+**Bookmarks**. Babel keeps those bookmarks in step with your other devices. A
+bookmark made on the phone without any text can land a page or so off.
+
 ## Install
 
 1. Set up Tailscale on the Kobo (below).

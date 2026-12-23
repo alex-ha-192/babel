@@ -270,3 +270,27 @@ func TestOddRejectedNames(t *testing.T) {
 		t.Fatal(r.status, r.body)
 	}
 }
+
+func TestSearchBooks(t *testing.T) {
+	f := newFixture(t)
+	s := f.setup()
+	for _, title := range []string{"Zebra tales", "Aardvark tales", "Other"} {
+		f.upload(s, makeBook(t, title, "Émile", 0))
+	}
+	r := f.do(call{method: "GET", path: "/books?q=TALES&limit=1", cookie: s})
+	if r.status != 200 || r.body["total"] != 2.0 || items(r, "books")[0]["title"] != "Aardvark tales" {
+		t.Fatal(r.status, r.body)
+	}
+	r = f.do(call{method: "GET", path: "/books?q=TALES&limit=1&after=" + r.body["next"].(string), cookie: s})
+	if items(r, "books")[0]["title"] != "Zebra tales" || r.body["next"] != nil {
+		t.Fatal(r.body)
+	}
+	if r := f.do(call{method: "GET", path: "/books?q=%C3%A9MILE", cookie: s}); r.body["total"] != 3.0 {
+		t.Fatal(r.body)
+	}
+	for _, bad := range []string{"q=x&after=-1", "q=x&after=abc", "q=" + strings.Repeat("x", 1100)} {
+		if r := f.do(call{method: "GET", path: "/books?" + bad, cookie: s}); r.status != 400 {
+			t.Fatal(bad, r.status)
+		}
+	}
+}

@@ -480,6 +480,32 @@ func (l *Library) List(ctx context.Context, limit int, after string) (Page, erro
 	return p, rej.Err()
 }
 
+// Search is List for the books whose title or an author contains query, sorted
+// by title. after is how many matches have been seen.
+func (l *Library) Search(ctx context.Context, query string, limit int, after string) (Page, error) {
+	p := Page{Books: []Book{}, Rejected: []Rejected{}}
+	seen := 0
+	if after != "" {
+		n, err := strconv.Atoi(after)
+		if err != nil || n < 0 {
+			return p, ErrNotFound
+		}
+		seen = n
+	}
+	books, err := l.ByTitle(ctx, query)
+	if err != nil {
+		return p, err
+	}
+	p.Total = len(books)
+	books = books[min(seen, len(books)):]
+	if len(books) > limit {
+		books = books[:limit]
+		p.Next = strconv.Itoa(seen + limit)
+	}
+	p.Books = append(p.Books, books...)
+	return p, nil
+}
+
 // All returns every book, sorted by title.
 func (l *Library) All(ctx context.Context) ([]Book, error) {
 	rows, err := l.db.R.QueryContext(ctx, "SELECT "+columns+" FROM books WHERE deleted IS NULL ORDER BY sort_title, id")

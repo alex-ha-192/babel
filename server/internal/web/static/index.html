@@ -15,7 +15,7 @@
   <p class="brand">Babel</p>
   <form id="gate-form">
     <h1 id="gate-title">Sign in</h1>
-    <p id="setup-help" hidden>Enter the setup code from the server log, then choose a username and a password of at least 12 characters.</p>
+    <p id="setup-help" hidden>On the server, run <code>sudo docker compose logs babel</code> in the <code>deploy</code> folder and enter the last setup code it shows. Then choose a username and a password of at least 12 characters.</p>
     <label id="code-row" hidden>Setup code <input name="setup_code" autocomplete="off" spellcheck="false" maxlength="64"></label>
     <label>Username <input name="username" autocomplete="username" required maxlength="64"></label>
     <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
@@ -30,7 +30,7 @@
       <p class="brand">Babel</p>
       <button type="button" class="link" id="open-devices">Devices</button>
     </div>
-    <h1 class="hero"><span>Drop</span><span>your</span><span>books</span></h1>
+    <h1 class="hero"><span>Drop</span> <span>your</span> <span>books</span></h1>
     <div>
       <button type="button" class="solid" id="choose">Choose files</button>
       <input type="file" id="files" accept=".epub,.kepub" multiple hidden>
@@ -39,25 +39,32 @@
       <ul id="upload-problems"></ul>
     </div>
   </header>
-  <main class="library">
-    <h2>In your library now</h2>
-    <p id="empty" hidden>Nothing yet. Drop EPUB or KEPUB files anywhere on this page.</p>
+  <main class="library" tabindex="0" aria-label="Library">
+    <div class="heading">
+      <h2>In your library now</h2>
+      <p id="count" role="status"></p>
+    </div>
+    <input type="search" id="search" aria-label="Search by title or author" placeholder="Search by title or author" maxlength="256" hidden>
+    <p class="error" id="library-error" role="alert"></p>
+    <details id="rejected" hidden>
+      <summary>Some files in the books folder could not be added</summary>
+      <ul id="rejected-list"></ul>
+    </details>
+    <p id="empty" hidden>Nothing yet. Choose EPUB or KEPUB files, or drop them anywhere on this page. To read them on a phone or Kobo, open Devices.</p>
+    <p id="no-match" hidden>No book matches that.</p>
     <ul id="books"></ul>
     <button type="button" class="link" id="more" hidden>Show more</button>
-    <section id="rejected" hidden>
-      <h2>Files that could not be added</h2>
-      <ul id="rejected-list"></ul>
-    </section>
   </main>
 </div>
 
 <dialog id="change" aria-labelledby="change-title">
   <div class="top"><h2 id="change-title">Change book</h2><button type="button" class="link close">Close</button></div>
   <p class="error" role="alert"></p>
+  <p><a id="download" download>Download the book file</a></p>
   <section>
     <h3>Pick another match</h3>
     <form id="match-form" class="row">
-      <label class="grow">Search for <input name="q" maxlength="256"></label>
+      <label class="grow">Search for <input name="q" maxlength="256" placeholder="This book"></label>
       <button>Search</button>
     </form>
     <ul id="matches"></ul>
