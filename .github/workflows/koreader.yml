@@ -1,0 +1,38 @@
+name: koreader
+on:
+  push:
+    branches: [main]
+    paths: ["koreader/**", "testdata/xpointer/**", ".github/workflows/koreader.yml"]
+  pull_request:
+    paths: ["koreader/**", "testdata/xpointer/**", ".github/workflows/koreader.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Banned calls
+        run: koreader/tests/lint.sh
+      - name: KOReader release
+        env:
+          URL: https://github.com/koreader/koreader/releases/download/v2026.07.1/koreader-linux-x86_64-v2026.07.1.tar.xz
+          SHA256: 299aadb28147a25e9432ced1214ea444a4184393b5ae97cf42402c8a61b1a1b0
+        run: |
+          mkdir "$RUNNER_TEMP/koreader"
+          curl -sSfL -o "$RUNNER_TEMP/koreader.tar.xz" "$URL"
+          echo "$SHA256  $RUNNER_TEMP/koreader.tar.xz" | sha256sum -c
+          tar -xJf "$RUNNER_TEMP/koreader.tar.xz" -C "$RUNNER_TEMP/koreader"
+      - name: Test server dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --only-binary=:all: cryptography==50.0.1
+      - name: Plugin tests
+        run: |
+          PATH="$RUNNER_TEMP/venv/bin:$PATH" KOREADER="$RUNNER_TEMP/koreader/lib/koreader" koreader/tests/run.sh
+      - name: XPointer cases still match the engine
+        run: |
+          KOREADER="$RUNNER_TEMP/koreader/lib/koreader" python3 -B testdata/xpointer/build.py --check v2026.07.1
