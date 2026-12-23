@@ -1,4 +1,4 @@
-// Package contract checks requests and responses against docs/plan/openapi.yaml.
+// Package contract checks requests and responses against docs/openapi.yaml.
 // It is only used by tests.
 package contract
 

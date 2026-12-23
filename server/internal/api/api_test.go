@@ -67,7 +67,7 @@ func newFixture(t *testing.T) *fixture {
 	f.find = details.New(lib, nil)
 	f.srv = New(db, a, lib, f.find, func() (uint64, error) { return f.free, nil })
 	f.h = Protect(f.srv.Handler())
-	if f.spec, err = contract.Load("../../../docs/plan/openapi.yaml"); err != nil {
+	if f.spec, err = contract.Load("../../../docs/openapi.yaml"); err != nil {
 		t.Fatal(err)
 	}
 	return f

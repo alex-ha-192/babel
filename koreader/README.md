@@ -2,7 +2,7 @@
 
 Your Babel library on a Kobo: browse, download, and keep your place and
 highlights in step with your phone. Written for a Kobo Libra 2 on KOReader
-v2026.07.1. **Not yet tried on a real Kobo.**
+v2026.07.1, and tested on desktop KOReader. **Not yet tested on a real Kobo.**
 
 ## Update
 
@@ -90,7 +90,7 @@ Against the real server, with a second client playing the phone:
 BABEL=/tmp/babel KOREADER=/path/to/lib/koreader koreader/tests/live.sh
 ```
 
-## Differences from the plan
+## Good to know
 
 - Modules are under `babel.koplugin/babel/`, so their names cannot collide with
   another plugin's.

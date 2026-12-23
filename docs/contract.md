@@ -82,7 +82,7 @@ Lengths in Unicode code points: `before` and `after` up to 64, `exact` up to 10,
 4. **Check**: the text at the resolved place must equal the quote after collapsing whitespace. If the path and quote disagree, the quote wins. If the quote can't be found, keep `total_progression` only and mark it `approximate`.
 5. Write the missing fields.
 
-XPointer rules, confirmed on KOReader v2026.07.1 with `reference/xpointer_oracle.lua` (DOM version 20240114):
+XPointer rules, confirmed on KOReader v2026.07.1 with `testdata/xpointer/oracle.lua` (DOM version 20240114):
 
 - `/body/DocFragment[N]/body/...`, where N is the spine position counted from 1. In a book with a single spine item it is `/body/DocFragment/body/...`, with no number.
 - An element gets `[k]` only when it has siblings with the same name, counting from 1 among those siblings. The same goes for `text()`.
@@ -91,7 +91,7 @@ XPointer rules, confirmed on KOReader v2026.07.1 with `reference/xpointer_oracle
 - crengine splits text nodes longer than 8,192 characters. For those, rely on the quote.
 - A path past the end of a node gives empty text, not an error. That is why step 4 exists.
 
-The KOReader builder generates at least 200 real cases into `testdata/xpointer/`, covering nested inline tags, tables, lists, ruby, entities, comments, CDATA, `<br/>`, empty paragraphs, preformatted text, right-to-left text, KEPUB, non-linear spine items and long nodes. The server must get every one right or mark it `approximate`. It may never be wrong and say `exact`.
+`testdata/xpointer/` holds real cases taken from KOReader's engine, covering nested inline tags, tables, lists, ruby, entities, comments, CDATA, `<br/>`, empty paragraphs, preformatted text, right-to-left text, KEPUB, non-linear spine items and long nodes. The server must get every one right or mark it `approximate`. It may never be wrong and say `exact`.
 
 ### Using a locator
 

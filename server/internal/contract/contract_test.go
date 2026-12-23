@@ -23,7 +23,7 @@ type golden struct {
 }
 
 func TestGoldenFiles(t *testing.T) {
-	spec, err := Load("../../../docs/plan/openapi.yaml")
+	spec, err := Load("../../../docs/openapi.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func cutPrefix(p string) (string, bool) {
 
 // The checker must actually reject things.
 func TestRejects(t *testing.T) {
-	spec, err := Load("../../../docs/plan/openapi.yaml")
+	spec, err := Load("../../../docs/openapi.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
