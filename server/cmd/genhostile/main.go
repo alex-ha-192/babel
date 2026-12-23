@@ -273,10 +273,15 @@ func main() {
 	add("nested-encryption.epub", "copy_protected", "EncryptedData inside EncryptedData", extra(
 		file("META-INF/encryption.xml", `<encryption>`+strings.Repeat("<EncryptedData>", 200)+strings.Repeat(`<CipherReference URI="f.otf"/>`, 20000)+strings.Repeat("</EncryptedData>", 200)+`</encryption>`)))
 	var attrs strings.Builder
-	for i := range 100_000 {
+	for i := range 120_000 {
 		fmt.Fprintf(&attrs, ` a%d=""`, i)
 	}
-	add("attribute-flood.epub", "book_too_complex", "one element with 100,000 attributes", book{prolog: "<!-- x -->", title: "<x" + attrs.String() + "/>"})
+	// The same flood, hidden behind quotes that only a naive scan would pair.
+	for _, c := range [][2]string{{"attribute-flood-pi", "<?x ' ?>"}, {"attribute-flood-doctype", "<!DOCTYPE package [<!-- ' -->]>"}} {
+		name, prefix := c[0], c[1]
+		add(name+".epub", "book_too_complex", "120,000 attributes after a stray quote", book{prolog: prefix, title: "<x" + attrs.String() + "/>"})
+	}
+	add("attribute-flood.epub", "book_too_complex", "one element with 120,000 attributes", book{prolog: "<!-- x -->", title: "<x" + attrs.String() + "/>"})
 
 	bigPNG := append(png(100, 100)[:33], padded(21<<20)...)
 	add("image-over-20mib.epub", "book_too_complex", "PNG over 20 MiB", extra(entry{name: "OEBPS/i.png", data: bigPNG}))
