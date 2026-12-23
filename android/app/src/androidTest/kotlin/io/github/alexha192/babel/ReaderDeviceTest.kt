@@ -1,0 +1,296 @@
+package io.github.alexha192.babel
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.lifecycle.lifecycleScope
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.alexha192.babel.data.Account
+import io.github.alexha192.babel.data.BookRow
+import io.github.alexha192.babel.reader.ReaderActivity
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.ServerSocket
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.concurrent.thread
+
+/** A-7, A-8 and A-2's volume keys, in the device's own WebView. */
+@RunWith(AndroidJUnit4::class)
+class ReaderDeviceTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    /* Anything the page manages to send arrives here. */
+    private val connections = AtomicInteger()
+    private val listener = ServerSocket(0).also { socket ->
+        thread(isDaemon = true) {
+            while (!socket.isClosed) {
+                runCatching { socket.accept().also { connections.incrementAndGet() }.close() }
+            }
+        }
+    }
+    private val canary = "https://127.0.0.1:${listener.localPort}"
+    private val plain = "http://127.0.0.1:${listener.localPort}"
+
+    @After
+    fun close() = listener.close()
+
+    private fun install(write: (File) -> Unit): String {
+        val id = UUID.randomUUID().toString()
+        val file = context.babel.bookFile(id)
+        write(file)
+        runBlocking {
+            context.babel.database.library().put(
+                BookRow(
+                    id = id, title = "Test", authors = "", sortTitle = "test", description = null, year = null,
+                    addedAt = "", coverVersion = 0, sha256 = "0".repeat(64), size = file.length(),
+                    downloadedSha256 = "0".repeat(64),
+                ),
+            )
+        }
+        return id
+    }
+
+    private fun fromAssets(name: String) = install { file ->
+        instrumentation.context.assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
+    }
+
+    private fun epub(
+        vararg chapters: String,
+        extra: Map<String, String> = emptyMap(),
+        nav: String? = null,
+    ) = install { file ->
+        ZipOutputStream(file.outputStream()).use { zip ->
+            fun add(name: String, text: String) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(text.toByteArray())
+                zip.closeEntry()
+            }
+            add("mimetype", "application/epub+zip")
+            add(
+                "META-INF/container.xml",
+                "<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles>" +
+                    "<rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/>" +
+                    "</rootfiles></container>",
+            )
+            val items = chapters.indices.joinToString("") {
+                "<item id=\"c$it\" href=\"ch$it.xhtml\" media-type=\"application/xhtml+xml\"/>"
+            }
+            val refs = chapters.indices.joinToString("") { "<itemref idref=\"c$it\"/>" }
+            add(
+                "OEBPS/content.opf",
+                "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"i\">" +
+                    "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"i\">t</dc:identifier>" +
+                    "<dc:title>Test</dc:title><dc:language>en</dc:language></metadata>" +
+                    "<manifest>$items" +
+                    (if (nav != null) "<item id=\"nav\" href=\"nav.xhtml\" properties=\"nav\" media-type=\"application/xhtml+xml\"/>" else "") +
+                    "</manifest><spine>$refs</spine></package>",
+            )
+            nav?.let { add("OEBPS/nav.xhtml", it) }
+            chapters.forEachIndexed { index, chapter -> add("OEBPS/ch$index.xhtml", chapter) }
+            extra.forEach { (name, text) -> add("OEBPS/$name", text) }
+        }
+    }
+
+    private fun chapter(body: String, head: String = "") =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?><html xmlns=\"http://www.w3.org/1999/xhtml\">" +
+            "<head><title>c</title>$head</head><body>$body</body></html>"
+
+    private fun open(id: String, test: (ActivityScenario<ReaderActivity>) -> Unit) {
+        val intent = Intent(context, ReaderActivity::class.java).putExtra(ReaderActivity.BOOK_ID, id)
+        ActivityScenario.launch<ReaderActivity>(intent).use { scenario ->
+            // The first load is replaced once the guard is in place, and only Readium's script in the guarded
+            // one runs. It has to stay that way for two seconds, so that a test never starts mid-load.
+            var steady = 0
+            waitFor("the guarded page to load") {
+                val loaded =
+                    evaluate(scenario, "typeof readium === 'object' && document.readyState === 'complete' ? 'yes' : 'no'")
+                steady = if (loaded == "\"yes\"") steady + 1 else 0
+                steady >= 10
+            }
+            test(scenario)
+        }
+    }
+
+    private fun evaluate(scenario: ActivityScenario<ReaderActivity>, script: String): String? {
+        var result: String? = null
+        var done = false
+        scenario.onActivity { activity ->
+            activity.lifecycleScope.launch {
+                result = activity.evaluate(script)
+                done = true
+            }
+        }
+        val end = SystemClock.elapsedRealtime() + 5_000
+        while (!done && SystemClock.elapsedRealtime() < end) SystemClock.sleep(50)
+        return result
+    }
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + 30_000
+        while (SystemClock.elapsedRealtime() < end) {
+            if (condition()) return
+            SystemClock.sleep(200)
+        }
+        throw AssertionError("timed out waiting for $what")
+    }
+
+    /** Where the key went: which window has focus, and whether the page turns when asked directly. */
+    private fun pagingState(scenario: ActivityScenario<ReaderActivity>, before: String?): String {
+        val size = "window.scrollX + '/' + document.scrollingElement.scrollWidth + ' by ' + window.innerWidth"
+        val atFailure = evaluate(scenario, size)
+        val focused = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("dumpsys window"),
+        ).bufferedReader().useLines { lines -> lines.filter { "mCurrentFocus" in it }.joinToString { it.trim() } }
+        var activityState = ""
+        scenario.onActivity {
+            activityState = "panel=${it.state.panel} focus=${it.hasWindowFocus()}"
+            it.turnForward()
+        }
+        SystemClock.sleep(2_000)
+        return "before=$before at=$atFailure after a direct turn=${evaluate(scenario, size)} $activityState $focused"
+    }
+
+    private fun assertInert(scenario: ActivityScenario<ReaderActivity>) {
+        // Readium's own script must run, or the policy is too strict to read with.
+        assertEquals("\"object\"", evaluate(scenario, "typeof readium"))
+        SystemClock.sleep(2_000)
+        assertEquals("\"undefined\"", evaluate(scenario, "typeof window.BABEL_CANARY"))
+    }
+
+    @Test
+    fun hostileBooksStayInert() {
+        for (name in listOf(
+            "script-everywhere", "svg-chapter-script", "iframe", "form", "meta-refresh", "base", "bad-links",
+            "remote-image", "remote-css", "billion-laughs-chapter", "external-entity-chapter", "deep-nesting",
+        )) {
+            open(fromAssets("$name.epub")) { assertInert(it) }
+        }
+    }
+
+    @Test
+    fun aBookCannotReachTheNetwork() {
+        val head = "<link rel=\"stylesheet\" href=\"a.css\"/><link rel=\"stylesheet\" href=\"$canary/link.css\"/>" +
+            "<link rel=\"prefetch\" href=\"$canary/prefetch\"/><link rel=\"dns-prefetch\" href=\"$canary\"/>" +
+            "<meta http-equiv=\"refresh\" content=\"0;url=$canary/refresh\"/>" +
+            "<style>@import url('$canary/import.css'); body { background: url('$canary/bg.png') } " +
+            "@font-face { font-family: x; src: url('$canary/font.ttf') } p { font-family: x }</style>"
+        val body = "<p style=\"background-image: url('$plain/inline.png')\">text</p><img src=\"$canary/img.png\"/>" +
+            "<iframe src=\"$canary/frame\"></iframe><script src=\"$canary/s.js\"></script>" +
+            "<audio src=\"$canary/a.mp3\" preload=\"auto\"></audio>"
+        val css = "@import '$canary/css-import.css'; div, p { list-style-image: url('$plain/li.png') }"
+        open(epub(chapter(body, head), extra = mapOf("a.css" to css))) { scenario ->
+            assertInert(scenario)
+            // Even a script run by the app itself cannot get out of the page.
+            evaluate(
+                scenario,
+                "fetch('$canary/fetch').catch(function(){}); try { new WebSocket('wss://127.0.0.1:${listener.localPort}') } " +
+                    "catch (e) {} var i = new Image(); i.src = '$canary/script-img'; " +
+                    "var s = document.createElement('script'); s.src = '$canary/script'; document.head.appendChild(s);" +
+                    "var t = document.createElement('script'); t.textContent = 'window.BABEL_CANARY = 1'; " +
+                    "document.head.appendChild(t); location.href = '$canary/navigate'; 1",
+            )
+            SystemClock.sleep(3_000)
+            assertEquals(0, connections.get())
+        }
+    }
+
+    private val attack = "%22);window.BABEL_CANARY=1;//"
+
+    @Test
+    fun aLinkFragmentNeverRuns() {
+        val link = "<p><a id=\"go\" href=\"ch0.xhtml#$attack\">next</a></p>"
+        val nav = "<?xml version=\"1.0\" encoding=\"utf-8\"?><html xmlns=\"http://www.w3.org/1999/xhtml\" " +
+            "xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><nav epub:type=\"toc\"><ol><li>" +
+            "<a href=\"ch0.xhtml#$attack\">one</a></li></ol></nav></body></html>"
+        open(epub(chapter(link), nav = nav)) { scenario ->
+            evaluate(scenario, "document.getElementById('go').click(); 1")
+            assertInert(scenario)
+            scenario.onActivity { activity -> activity.contents().forEach { activity.go(it.second) } }
+            assertInert(scenario)
+        }
+    }
+
+    @Test
+    fun webRtcIsGone() {
+        DatagramSocket(0).use { socket ->
+            socket.soTimeout = 4_000
+            open(epub(chapter("<p>x</p>"))) { scenario ->
+                assertEquals("\"undefined\"", evaluate(scenario, "typeof RTCPeerConnection"))
+                evaluate(
+                    scenario,
+                    "try { var c = new RTCPeerConnection({iceServers:[{urls:'stun:127.0.0.1:${socket.localPort}'}]}); " +
+                        "c.createDataChannel('a'); c.createOffer().then(function(o){c.setLocalDescription(o)}) } catch (e) {} 1",
+                )
+                val received = runCatching { socket.receive(DatagramPacket(ByteArray(512), 512)) }.isSuccess
+                assertFalse("a packet left the page", received)
+            }
+        }
+    }
+
+    /** A-4: the token is not readable in anything the app stores. */
+    @Test
+    fun theStoredTokenIsEncrypted() {
+        val token = "bbl_" + "Q".repeat(43)
+        runBlocking { context.babel.accounts.save(Account("https://books.example/", token, "d")) }
+        val files = context.filesDir.parentFile!!.walk().filter { it.isFile }.toList()
+        assertTrue(files.any { it.name == "account.bin" })
+        for (file in files) {
+            assertFalse(file.name, file.readBytes().toString(Charsets.ISO_8859_1).contains(token))
+        }
+        assertEquals(token, runBlocking { context.babel.accounts.current()?.token })
+        runBlocking { context.babel.accounts.clear() }
+    }
+
+    @Test
+    fun volumeKeysTurnThePageAndLeaveTheVolumeAlone() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val text = "<p>" + "All work and no play makes a long chapter. ".repeat(2_000) + "</p>"
+        open(epub(chapter(text))) { scenario ->
+            assertEquals("\"object\"", evaluate(scenario, "typeof readium"))
+            SystemClock.sleep(2_000)
+            val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val before = evaluate(scenario, "window.scrollX")
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_VOLUME_DOWN)
+            runCatching { waitFor("the next page") { evaluate(scenario, "window.scrollX") != before } }
+                .onFailure { throw AssertionError("no next page. ${pagingState(scenario, before)}", it) }
+            SystemClock.sleep(1_000)
+            val next = evaluate(scenario, "window.scrollX")
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_VOLUME_UP)
+            runCatching { waitFor("the previous page") { evaluate(scenario, "window.scrollX") == before } }
+                .onFailure {
+                    val now = evaluate(scenario, "window.scrollX + ' of ' + window.innerWidth")
+                    var state = ""
+                    scenario.onActivity { activity ->
+                        state = "panel=${activity.state.panel} focus=${activity.hasWindowFocus()}"
+                    }
+                    val asked = evaluate(scenario, "readium.scrollLeft(false)")
+                    val after = evaluate(scenario, "window.scrollX")
+                    throw AssertionError(
+                        "no previous page: before=$before next=$next now=$now $state script=$asked then=$after",
+                        it,
+                    )
+                }
+            assertEquals(volume, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+            assertTrue(connections.get() == 0)
+        }
+    }
+}
