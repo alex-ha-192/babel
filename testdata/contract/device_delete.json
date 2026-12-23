@@ -1,0 +1,11 @@
+{
+  "name": "device_delete",
+  "request": {
+    "method": "DELETE",
+    "path": "/api/v1/devices/000000d2-0000-4000-8000-0000000000d2",
+    "auth": "web"
+  },
+  "response": {
+    "status": 204
+  }
+}

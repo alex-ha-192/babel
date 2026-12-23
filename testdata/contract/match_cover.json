@@ -1,0 +1,12 @@
+{
+  "name": "match_cover",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/match-covers/m1-opaque",
+    "auth": "web"
+  },
+  "response": {
+    "status": 200,
+    "content_type": "image/jpeg"
+  }
+}

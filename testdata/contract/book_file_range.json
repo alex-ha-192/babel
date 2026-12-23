@@ -1,0 +1,15 @@
+{
+  "name": "book_file_range",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/books/00000001-0000-4000-8000-000000000001/file",
+    "auth": "device"
+  },
+  "response": {
+    "status": 206,
+    "headers": {
+      "Content-Range": "bytes 100-183203/183204"
+    },
+    "content_type": "application/epub+zip"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "error_not_found",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/books/00000063-0000-4000-8000-000000000063",
+    "auth": "device"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": "not_found",
+        "message": "not found"
+      }
+    }
+  }
+}

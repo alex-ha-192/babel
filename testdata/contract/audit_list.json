@@ -1,0 +1,26 @@
+{
+  "name": "audit_list",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/audit",
+    "auth": "web"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "entries": [
+        {
+          "at": "2027-01-05T09:00:00.000Z",
+          "event": "sign_in",
+          "address": "100.64.0.2"
+        },
+        {
+          "at": "2027-01-05T09:01:00.000Z",
+          "event": "device_added",
+          "address": "100.64.0.3",
+          "device_name": "Kobo Libra 2"
+        }
+      ]
+    }
+  }
+}

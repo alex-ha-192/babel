@@ -1,0 +1,2 @@
+*.epub binary
+testdata/** -text

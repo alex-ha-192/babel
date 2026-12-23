@@ -1,0 +1,17 @@
+{
+  "name": "error_reauth_required",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/device-codes",
+    "auth": "web"
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "reauth_required",
+        "message": "reauth required"
+      }
+    }
+  }
+}

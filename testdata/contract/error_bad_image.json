@@ -1,0 +1,18 @@
+{
+  "name": "error_bad_image",
+  "request": {
+    "method": "PUT",
+    "path": "/api/v1/books/00000001-0000-4000-8000-000000000001/cover",
+    "auth": "web",
+    "content_type": "image/png"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "bad_image",
+        "message": "bad image"
+      }
+    }
+  }
+}

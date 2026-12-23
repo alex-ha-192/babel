@@ -1,0 +1,35 @@
+{
+  "name": "book_match",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/books/00000001-0000-4000-8000-000000000001/match",
+    "auth": "web",
+    "body": {
+      "match_id": "m1-opaque"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "00000001-0000-4000-8000-000000000001",
+      "deleted": false,
+      "state": "ready",
+      "title": "The Time Machine",
+      "authors": [
+        "H. G. Wells"
+      ],
+      "sort_title": "time machine",
+      "year": 1895,
+      "language": "en",
+      "description": "A man travels far into the future.",
+      "isbn": null,
+      "added_at": "2027-01-05T09:00:00.000Z",
+      "cover_version": 1,
+      "file": {
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "size": 183204,
+        "format": "epub"
+      }
+    }
+  }
+}

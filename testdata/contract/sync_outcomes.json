@@ -1,0 +1,105 @@
+{
+  "name": "sync_outcomes",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/sync",
+    "auth": "device",
+    "body": {
+      "cursor": "c1",
+      "client_now": "2027-01-05T10:00:00.000Z",
+      "ops": [
+        {
+          "op_id": "00000105-0000-4000-8000-000000000105",
+          "type": "position",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "at": "2027-01-05T08:00:00.000Z",
+          "locator": {
+            "file_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "spine_index": 2,
+            "total_progression": 0.31,
+            "xpointer": "/body/DocFragment[3]/body/p[4]/text().0"
+          }
+        },
+        {
+          "op_id": "00000106-0000-4000-8000-000000000106",
+          "type": "position",
+          "book_id": "00000063-0000-4000-8000-000000000063",
+          "at": "2027-01-05T09:00:00.000Z",
+          "locator": {
+            "file_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "spine_index": 2,
+            "total_progression": 0.31,
+            "xpointer": "/body/DocFragment[3]/body/p[4]/text().0"
+          }
+        },
+        {
+          "op_id": "00000107-0000-4000-8000-000000000107",
+          "type": "highlight_delete",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "at": "2027-01-05T09:00:00.000Z",
+          "highlight_id": "00000062-0000-4000-8000-000000000062"
+        },
+        {
+          "op_id": "00000108-0000-4000-8000-000000000108",
+          "type": "position",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "at": "2027-01-05T09:00:00.000Z",
+          "locator": {
+            "file_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "spine_index": 2,
+            "total_progression": 0.31,
+            "xpointer": "/body/DocFragment[3]/body/p[4]/text().0"
+          }
+        },
+        {
+          "op_id": "00000109-0000-4000-8000-000000000109",
+          "type": "status",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "at": "2027-01-05T09:00:00.000Z",
+          "status": "reading"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "cursor": "c2",
+      "more": false,
+      "server_now": "2027-01-05T10:00:00.000Z",
+      "results": [
+        {
+          "op_id": "00000105-0000-4000-8000-000000000105",
+          "outcome": "superseded"
+        },
+        {
+          "op_id": "00000106-0000-4000-8000-000000000106",
+          "outcome": "rejected",
+          "reason": "unknown_book"
+        },
+        {
+          "op_id": "00000107-0000-4000-8000-000000000107",
+          "outcome": "rejected",
+          "reason": "unknown_highlight"
+        },
+        {
+          "op_id": "00000108-0000-4000-8000-000000000108",
+          "outcome": "rejected",
+          "reason": "bad_locator"
+        },
+        {
+          "op_id": "00000109-0000-4000-8000-000000000109",
+          "outcome": "rejected",
+          "reason": "id_in_use"
+        }
+      ],
+      "settings": {
+        "opds": false,
+        "koreader_sync": true
+      },
+      "books": [],
+      "reading": [],
+      "highlights": []
+    }
+  }
+}

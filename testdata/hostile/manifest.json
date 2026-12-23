@@ -1,0 +1,217 @@
+[
+  {
+    "file": "not-a-zip.epub",
+    "expect": "not_an_epub",
+    "note": "plain text"
+  },
+  {
+    "file": "wrong-mimetype.epub",
+    "expect": "not_an_epub",
+    "note": "mimetype says something else"
+  },
+  {
+    "file": "no-container.epub",
+    "expect": "not_an_epub",
+    "note": "no META-INF/container.xml"
+  },
+  {
+    "file": "no-opf.epub",
+    "expect": "not_an_epub",
+    "note": "container points at a missing OPF"
+  },
+  {
+    "file": "too-many-entries.epub",
+    "expect": "book_too_complex",
+    "note": "over 10,000 entries"
+  },
+  {
+    "file": "unpacks-over-1gib.epub",
+    "expect": "book_too_large",
+    "note": "1,030 entries of 1 MiB"
+  },
+  {
+    "file": "ratio-bomb.epub",
+    "expect": "book_too_complex",
+    "note": "8 MiB of zeros"
+  },
+  {
+    "file": "huge-xhtml.epub",
+    "expect": "book_too_complex",
+    "note": "one XHTML entry over 10 MiB"
+  },
+  {
+    "file": "name-absolute.epub",
+    "expect": "unsafe_archive",
+    "note": "absolute entry name"
+  },
+  {
+    "file": "name-dotdot.epub",
+    "expect": "unsafe_archive",
+    "note": "entry name with .."
+  },
+  {
+    "file": "name-backslash.epub",
+    "expect": "unsafe_archive",
+    "note": "backslash in entry name"
+  },
+  {
+    "file": "name-nul.epub",
+    "expect": "unsafe_archive",
+    "note": "NUL in entry name"
+  },
+  {
+    "file": "name-case-duplicate.epub",
+    "expect": "unsafe_archive",
+    "note": "same name after case folding"
+  },
+  {
+    "file": "name-nfc-duplicate.epub",
+    "expect": "unsafe_archive",
+    "note": "same name after NFC"
+  },
+  {
+    "file": "overlapping-entries.epub",
+    "expect": "unsafe_archive",
+    "note": "two entries share bytes"
+  },
+  {
+    "file": "symlink.epub",
+    "expect": "unsafe_archive",
+    "note": "symbolic link entry"
+  },
+  {
+    "file": "encrypted-flag.epub",
+    "expect": "unsafe_archive",
+    "note": "zip encryption flag set"
+  },
+  {
+    "file": "drm-encryption.epub",
+    "expect": "copy_protected",
+    "note": "encryption.xml covers a chapter"
+  },
+  {
+    "file": "drm-rights.epub",
+    "expect": "copy_protected",
+    "note": "rights.xml present"
+  },
+  {
+    "file": "obfuscated-font.epub",
+    "expect": "accept",
+    "note": "encryption.xml covers only a font"
+  },
+  {
+    "file": "huge-image.epub",
+    "expect": "book_too_complex",
+    "note": "PNG header claims 60000 x 60000"
+  },
+  {
+    "file": "empty-spine.epub",
+    "expect": "book_too_complex",
+    "note": "no spine items"
+  },
+  {
+    "file": "long-spine.epub",
+    "expect": "book_too_complex",
+    "note": "5,001 spine items"
+  },
+  {
+    "file": "billion-laughs-opf.epub",
+    "expect": "not_an_epub",
+    "note": "entity expansion in the OPF"
+  },
+  {
+    "file": "external-entity-opf.epub",
+    "expect": "not_an_epub",
+    "note": "external entity in the OPF"
+  },
+  {
+    "file": "billion-laughs-chapter.epub",
+    "expect": "accept",
+    "note": "entities in a chapter; readers must not expand or fetch"
+  },
+  {
+    "file": "external-entity-chapter.epub",
+    "expect": "accept",
+    "note": "entities in a chapter; readers must not expand or fetch"
+  },
+  {
+    "file": "script-everywhere.epub",
+    "expect": "accept",
+    "note": "scripts in every position"
+  },
+  {
+    "file": "remote-image.epub",
+    "expect": "accept",
+    "note": "image from the network"
+  },
+  {
+    "file": "remote-css.epub",
+    "expect": "accept",
+    "note": "stylesheet import from the network"
+  },
+  {
+    "file": "meta-refresh.epub",
+    "expect": "accept",
+    "note": "meta refresh"
+  },
+  {
+    "file": "iframe.epub",
+    "expect": "accept",
+    "note": "iframe, object and embed"
+  },
+  {
+    "file": "form.epub",
+    "expect": "accept",
+    "note": "form that posts out"
+  },
+  {
+    "file": "base.epub",
+    "expect": "accept",
+    "note": "base element"
+  },
+  {
+    "file": "bad-links.epub",
+    "expect": "accept",
+    "note": "javascript, intent, file and content links"
+  },
+  {
+    "file": "svg-chapter-script.epub",
+    "expect": "accept",
+    "note": "script inside inline SVG"
+  },
+  {
+    "file": "deep-nesting.epub",
+    "expect": "accept",
+    "note": "10,000 nested elements"
+  },
+  {
+    "file": "long-paragraph.epub",
+    "expect": "accept",
+    "note": "one 5 MB paragraph"
+  },
+  {
+    "file": "rtl-override-title.epub",
+    "expect": "accept",
+    "note": "right-to-left override in the title"
+  },
+  {
+    "file": "html-title.epub",
+    "expect": "accept",
+    "note": "markup in the title"
+  },
+  {
+    "file": "path-title.epub",
+    "expect": "accept",
+    "note": "path characters in the title"
+  },
+  {
+    "file": "lua-title.epub",
+    "expect": "accept",
+    "note": "Lua in the title"
+  },
+  {
+    "file": "long-title.epub",
+    "expect": "accept",
+    "note": "5,000 character title"
+  }
+]

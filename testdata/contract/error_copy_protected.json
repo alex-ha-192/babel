@@ -1,0 +1,17 @@
+{
+  "name": "error_copy_protected",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/books?name=a.epub",
+    "auth": "web"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "copy_protected",
+        "message": "copy protected"
+      }
+    }
+  }
+}

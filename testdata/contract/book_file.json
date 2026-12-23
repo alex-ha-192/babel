@@ -1,0 +1,15 @@
+{
+  "name": "book_file",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/books/00000001-0000-4000-8000-000000000001/file",
+    "auth": "device"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "ETag": "\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\""
+    },
+    "content_type": "application/epub+zip"
+  }
+}
