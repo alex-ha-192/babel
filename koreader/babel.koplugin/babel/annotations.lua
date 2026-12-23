@@ -123,8 +123,11 @@ function annotations.collect(store, book_id, host, intact)
     local taken, at_place = {}, {}
     for _, mark in ipairs(marks) do taken[mark.id] = true end
     for _, h in ipairs(store:remote(book_id, true)) do
-        if not h.deleted and not taken[h.id] and h.locator.xpointer then
-            at_place[place(h.kind, h.locator.xpointer, h.locator.xpointer_end)] = h
+        if not h.deleted and not taken[h.id] then
+            local xp = h.locator.xpointer
+            -- A bookmark may have been placed by its share of the chapter.
+            if h.kind == "bookmark" then xp = host.point(h.locator) end
+            if xp then at_place[place(h.kind, xp, h.locator.xpointer_end)] = h end
         end
     end
     for _, item in ipairs(list) do

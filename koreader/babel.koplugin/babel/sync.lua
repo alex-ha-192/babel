@@ -106,8 +106,19 @@ local function op(kind, book_id, at, fields)
     return fields
 end
 
+-- Past this, a book marked as finished stays so (the server's rule).
+local FINISHED_SHARE = 0.98
+
 function sync.queue_position(store, book_id, locator, at)
+    at = at or ids.now()
     store:queue("position:" .. book_id, op("position", book_id, at, { locator = locator }))
+    -- The library shows where we are straight away, with or without Wi-Fi.
+    local reading = store:reading(book_id).state or { book_id = book_id, status_at = "" }
+    if reading.status ~= "finished" or (locator.total_progression or 0) <= FINISHED_SHARE then
+        reading.status = "reading"
+    end
+    reading.read_at, reading.device_id, reading.locator = at, store:get("device_id"), locator
+    store:put_reading(reading)
 end
 
 function sync.queue_status(store, book_id, status)

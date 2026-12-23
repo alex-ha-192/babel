@@ -62,7 +62,12 @@ end
 -- What annotations.lua needs, using KOReader's own functions (K-13).
 function Reader:host()
     local ui, document = self.ui, self.ui.document
-    local function redraw() UIManager:setDirty(ui.dialog, "ui") end
+    local function redraw()
+        -- The folded corner follows bookmarks we add or take away, without
+        -- waiting for a page turn.
+        ui.bookmark:setDogearVisibility(document:getXPointer())
+        UIManager:setDirty(ui.dialog, "ui")
+    end
     return {
         list = function() return ui.annotation.annotations end,
         add = function(item)
@@ -90,10 +95,11 @@ function Reader:host()
         end,
         range = function(l) return locator.range(document, l, self.sha256, self.normalized) end,
         point = function(l)
-            if self.normalized and l.file_sha256 == self.sha256 and l.xpointer
-                and document:isXPointerInDocument(l.xpointer) then
+            if l.file_sha256 ~= self.sha256 then return nil end
+            if self.normalized and l.xpointer and document:isXPointerInDocument(l.xpointer) then
                 return l.xpointer
             end
+            return locator.near(document, l)
         end,
         locator = function(item)
             local from = item.drawer and item.pos0 or item.page
@@ -103,8 +109,6 @@ function Reader:host()
                 local position = require("babel/position")
                 l.text = position.range_quote(document, item.pos0, item.pos1)
                 if self.normalized then l.xpointer_end = item.pos1 end
-            elseif l then
-                l.text = { exact = "" }
             end
             return l
         end,

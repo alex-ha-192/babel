@@ -48,7 +48,7 @@ function connect.show(app, server, username, on_connected)
     dialog = MultiInputDialog:new{
         title = _("Connect to Babel"),
         fields = {
-            { description = _("Server address"), text = server or "" },
+            { description = _("Server address"), text = server or "", hint = "babel.example.ts.net" },
             { description = _("Username"), text = username or "" },
             { description = _("Password"), text = "", text_type = "password" },
         },
