@@ -374,6 +374,15 @@ func (b *budgetReader) ReadAt(p []byte, off int64) (int, error) {
 // Check reads an archive of the given size and either returns the book or says
 // why not. It stops when ctx ends.
 func Check(ctx context.Context, r io.ReaderAt, size int64) (*Book, error) {
+	return read(ctx, r, size, true)
+}
+
+// Reopen reads a book that has passed Check, without unpacking all of it again.
+func Reopen(ctx context.Context, r io.ReaderAt, size int64) (*Book, error) {
+	return read(ctx, r, size, false)
+}
+
+func read(ctx context.Context, r io.ReaderAt, size int64, full bool) (*Book, error) {
 	head := make([]byte, 4)
 	if _, err := r.ReadAt(head, 0); err != nil || string(head) != "PK\x03\x04" {
 		return nil, fail(NotEPUB, "not a zip file")
@@ -403,8 +412,10 @@ func Check(ctx context.Context, r io.ReaderAt, size int64) (*Book, error) {
 	if mt, err := b.Open("mimetype", 1024); err != nil || string(bytes.TrimSpace(mt)) != "application/epub+zip" {
 		return nil, fail(NotEPUB, "wrong or missing mimetype")
 	}
-	if err := unpack(ctx, b); err != nil {
-		return nil, err
+	if full {
+		if err := unpack(ctx, b); err != nil {
+			return nil, err
+		}
 	}
 	if err := b.readPackage(ctx); err != nil {
 		return nil, err
