@@ -73,7 +73,10 @@ async function run(where, action) {
   try {
     await action();
   } catch (e) {
-    if (error) error.textContent = e.message;
+    if (error) {
+      error.textContent = e.message;
+      error.scrollIntoView({ block: "nearest" });
+    }
   }
 }
 
@@ -150,22 +153,30 @@ async function showApp() {
   await load(50);
 }
 
-// load fetches at least want books from the newest.
+let query = "", loads = 0;
+
+// load fetches at least want books from the newest, or all that match the
+// search.
 async function load(want) {
   stopPolling();
+  // A slower, older answer must not replace a newer one.
+  const mine = ++loads;
   const found = [];
   let after = "", page;
   do {
-    const query = after ? "&after=" + encodeURIComponent(after) : "";
-    page = await api("GET", "/books?limit=" + Math.min(100, Math.max(1, want - found.length)) + query);
+    let more = after ? "&after=" + encodeURIComponent(after) : "";
+    if (query) more += "&q=" + encodeURIComponent(query);
+    page = await api("GET", "/books?limit=" + Math.min(100, Math.max(1, want - found.length)) + more);
+    if (mine !== loads) return;
     found.push(...page.books);
     after = page.next;
   } while (after && found.length < want);
   books = found;
   next = after;
-  draw(page.rejected_files);
+  $("library-error").textContent = "";
+  draw(page.rejected_files, page.total);
   if (books.some((b) => b.state === "finding_details")) {
-    timer = setTimeout(() => load(books.length).catch(() => {}), 2000);
+    timer = setTimeout(() => load(books.length).catch(failed), 2000);
   }
 }
 
@@ -191,9 +202,15 @@ function row(book) {
   return node;
 }
 
-function draw(rejected) {
+const failed = (e) => { $("library-error").textContent = e.message; };
+
+function draw(rejected, total) {
   $("books").replaceChildren(...books.map(row));
-  $("empty").hidden = books.length > 0;
+  $("empty").hidden = books.length > 0 || query !== "";
+  $("no-match").hidden = books.length > 0 || query === "";
+  $("search").hidden = total === 0 && query === "";
+  const many = total === 1 ? "1 book" : `${total} books`;
+  $("count").textContent = total === 0 ? "" : query ? `${many} found` : many;
   $("more").hidden = !next;
   $("rejected").hidden = !rejected.length;
   const why = {
@@ -204,7 +221,45 @@ function draw(rejected) {
     el("li", { textContent: f.name + ": " + (why[f.code] || f.code) })));
 }
 
-$("more").onclick = () => load(books.length + 50).catch(() => {});
+let loadingMore = false;
+async function more() {
+  if (loadingMore || !next) return;
+  loadingMore = true;
+  try {
+    await load(books.length + 50);
+  } catch (e) {
+    failed(e);
+  } finally {
+    loadingMore = false;
+  }
+}
+$("more").onclick = more;
+// The next books arrive as the end of the list comes into view.
+new IntersectionObserver(([seen]) => { if (seen.isIntersecting && !$("library-error").textContent) more(); },
+  { root: document.querySelector(".library"), rootMargin: "400px" }).observe($("more"));
+
+let typing = 0;
+$("search").oninput = () => {
+  clearTimeout(typing);
+  typing = setTimeout(() => {
+    query = $("search").value.trim();
+    document.querySelector(".library").scrollTop = 0;
+    load(50).catch(failed);
+  }, 250);
+};
+
+// Why a book was refused, in words that say what to do about it.
+const refusals = {
+  copy_protected: "This book is copy protected (DRM), so Babel can't add it.",
+  not_an_epub: "This isn't a working EPUB or KEPUB file.",
+  unsafe_archive: "This file is built in an unsafe way, so Babel won't add it.",
+  book_too_large: "This book is too large.",
+  book_too_complex: "This book is too complex for Babel to check safely.",
+  duplicate_book: "Already in your library.",
+};
+
+// Leaving the page would drop the files still waiting.
+addEventListener("beforeunload", (event) => { if (busy) event.preventDefault(); });
 
 // Uploads go one at a time.
 
@@ -224,6 +279,11 @@ function enqueue(files) {
   const good = files.filter((f) => isBook(f.name));
   if (good.length < files.length) {
     problem(`${files.length - good.length} file(s) skipped. Only EPUB and KEPUB books can be added.`);
+  }
+  if (good.length) {
+    // New books go to the top of the whole library.
+    query = $("search").value = "";
+    document.querySelector(".library").scrollTop = 0;
   }
   queue.push(...good);
   if (!busy) work();
@@ -268,11 +328,11 @@ async function work() {
         showGate(false);
         break;
       }
-      problem(`${file.name}: ${e.message}`);
+      problem(`${file.name}: ${refusals[e.code] || e.message}`);
     }
   }
   $("upload-progress").hidden = true;
-  $("upload-status").textContent = added === 1 ? "1 book added." : `${added} books added.`;
+  $("upload-status").textContent = added === 0 ? "No books were added." : added === 1 ? "1 book added." : `${added} books added.`;
   busy = false;
 }
 
@@ -338,6 +398,7 @@ async function openBook(id) {
   $("match-form").reset();
   $("cover-file").value = "";
   dialog.querySelector(".error").textContent = "";
+  $("download").href = "/api/v1/books/" + encodeURIComponent(id) + "/file";
   // Nothing can be typed until the details are in, or their arrival would
   // overwrite it.
   editable(false);
@@ -505,6 +566,7 @@ $("password-form").onsubmit = (event) => {
 $("sign-out").onclick = () => run($("devices"), async () => {
   await api("DELETE", "/session");
   books = [];
+  query = $("search").value = "";
   rows.clear();
   $("books").replaceChildren();
   showGate(false);

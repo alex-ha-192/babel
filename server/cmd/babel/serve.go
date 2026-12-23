@@ -100,7 +100,7 @@ func serve(ctx context.Context, cfg config) error {
 			done <- srv.Serve(limit(ln, maxConns))
 		}
 	}()
-	slog.Info("listening", "address", ln.Addr().String(), "tls", cfg.cert != "")
+	slog.Info("listening", "version", version, "address", ln.Addr().String(), "tls", cfg.cert != "")
 	select {
 	case err = <-done:
 	case <-ctx.Done():
