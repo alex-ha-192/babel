@@ -67,6 +67,10 @@ class WebViewGuard(
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(webView, ReaderPolicy.NO_WEBRTC, setOf("*"))
         }
+        // Readium asks for the chapter before this view can be reached, so that request may have
+        // gone to its own client. Asking again, in this same turn of the main thread, cancels it
+        // before anything of it is shown.
+        webView.url?.let { webView.loadUrl(it) }
     }
 
     private inner class Client(private val readium: WebViewClient) : WebViewClient() {
