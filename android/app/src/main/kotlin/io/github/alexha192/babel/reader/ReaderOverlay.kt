@@ -129,8 +129,8 @@ fun ReaderOverlay(reader: ReaderActivity) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        // The ribbon: always there on a bookmarked page, bars or no bars.
-        if (bookmarked) {
+        // With the bars up, the filled toolbar button says it; the ribbon would sit on the title.
+        if (bookmarked && !state.chrome) {
             Icon(
                 painterResource(R.drawable.ic_bookmark_f),
                 "This page is bookmarked",
@@ -361,7 +361,7 @@ private fun Choice(
     pick: () -> Unit,
 ) {
     Column(
-        Modifier.width(76.dp).selectable(selected, role = Role.RadioButton, onClick = pick),
+        Modifier.width(88.dp).selectable(selected, role = Role.RadioButton, onClick = pick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

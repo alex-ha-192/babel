@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.alexha192.babel.reader.Panel
 import io.github.alexha192.babel.reader.ReaderActivity
+import io.github.alexha192.babel.reader.place
 import io.github.alexha192.babel.ui.MainActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -72,6 +73,10 @@ class ScreenshotTour {
             s.onActivity { it.bookmark() }
             SystemClock.sleep(4_000)
             shot("03-bookmarked-page")
+            s.onActivity { a ->
+                val marks = a.state.highlights.map { it.place().progression to it.place().totalProgression }
+                android.util.Log.i("TOUR", "page=${a.state.page} progress=${a.state.progress} marks=$marks")
+            }
             s.onActivity { it.setChrome(true) }
             shot("04-bars")
             s.onActivity { it.show(Panel.Marks) }
@@ -80,6 +85,9 @@ class ScreenshotTour {
             shot("06-contents")
             s.onActivity { it.show(Panel.Text) }
             shot("07-text-settings")
+            s.onActivity { it.show(Panel.None); it.setChrome(false) }
+            shot("12-after")
+            s.onActivity { android.util.Log.i("TOUR", "end page=${it.state.page} progress=${it.state.progress}") }
         }
         ActivityScenario.launch(MainActivity::class.java).use {
             shot("08-reading-screen")

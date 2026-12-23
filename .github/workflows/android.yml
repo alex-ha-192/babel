@@ -122,6 +122,7 @@ jobs:
           fi
           # TEMPORARY screenshots
           command -v convert >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick >/dev/null; }
+          "$adb" logcat -d -s TOUR
           "$adb" shell ls /data/local/tmp/
           for f in $("$adb" shell ls /data/local/tmp/ | grep '^shot-' | tr -d '\r'); do
             "$adb" pull "/data/local/tmp/$f" "/tmp/$f" >/dev/null
