@@ -77,14 +77,13 @@ local Babel = WidgetContainer:extend{
     is_doc_only = false,
 }
 
-local function put_first(order_name)
-    local ok, order = pcall(require, order_name)
-    if ok and order.tools and order.tools[1] ~= "babel" then table.insert(order.tools, 1, "babel") end
+local function put_first(order)
+    if order.tools and order.tools[1] ~= "babel" then table.insert(order.tools, 1, "babel") end
 end
 
 function Babel:init()
-    put_first("ui/elements/filemanager_menu_order")
-    put_first("ui/elements/reader_menu_order")
+    put_first(require("ui/elements/filemanager_menu_order"))
+    put_first(require("ui/elements/reader_menu_order"))
     self.ui.menu:registerToMainMenu(self)
 end
 

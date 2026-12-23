@@ -74,3 +74,24 @@ t.test("a changed file on the server is wanted again", function()
     t.eq(s:stale(), nil)
     s:close()
 end)
+
+t.test("a short quote at the server's XPointer is still recognised", function()
+    local locator = require("babel/locator")
+    local page = "Chapter 2 and then a good deal more text than the phone quoted"
+    -- Just enough of an engine: XPointers are offsets into one paragraph.
+    local function at(n) return "/body/DocFragment[1]/body/p/text()." .. n end
+    local function offset(xp) return tonumber(xp:match("%.(%d+)$")) end
+    local doc = {
+        isXPointerInDocument = function() return true end,
+        getNextVisibleChar = function(_, xp) return offset(xp) < #page and at(offset(xp) + 1) or nil end,
+        getPrevVisibleChar = function(_, xp) return offset(xp) > 0 and at(offset(xp) - 1) or nil end,
+        getTextFromXPointers = function(_, a, b) return page:sub(offset(a) + 1, offset(b)) end,
+    }
+    local function target(exact)
+        return (locator.target(doc, { file_sha256 = "s", xpointer = at(0), total_progression = 0.5,
+                                      text = { exact = exact } }, "s", true))
+    end
+    t.eq(target("Chapter 2"), "xpointer")
+    t.eq(target("Chapter 3"), "percent")
+    t.eq(target("Chap"), "percent")
+end)

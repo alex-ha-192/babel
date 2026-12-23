@@ -3,6 +3,7 @@
 local socket = require("socket")
 local lfs = require("libs/libkoreader-lfs")
 local api = require("babel/api")
+local jpeg = require("babel/jpeg")
 local json = require("babel/json")
 local secret = require("babel/secret")
 local sync = require("babel/sync")
@@ -11,6 +12,7 @@ local jobs = {
     RETRY = { 1, 2, 4 }, -- Tailscale can lag a few seconds behind Wi-Fi
     MAX_PAGES = 200,
     MAX_COVER = 1024 * 1024,
+    COVER_BOUNDS = { ["kobo-list"] = { 128, 192 }, ["kobo-detail"] = { 424, 636 } }, -- contract.md
 }
 
 local function removed(status, code)
@@ -161,7 +163,7 @@ function jobs.covers(config, args)
                 elseif reply.status == 401 then
                     client:close()
                     return nil, "removed"
-                elseif reply.status == 200 and reply.body:sub(1, 3) == "\255\216\255"
+                elseif reply.status == 200 and jpeg.fits(reply.body, unpack(jobs.COVER_BOUNDS[item.variant]))
                     and write_file(item.dest, reply.body) then
                     emit({ cover = item.id })
                 end
