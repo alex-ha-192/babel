@@ -119,7 +119,8 @@ jobs:
             exit 1
           fi
           # The server test skips itself without a server; here it must have run.
-          results=$(find app/build/outputs/androidTest-results -name '*.xml')
-          grep -h -A1 'name="theWholeWayRoundWithARealServer"' $results | tee /tmp/server-test.txt
+          # The result files have spaces in their names.
+          find app/build/outputs/androidTest-results -name '*.xml' \
+            -exec grep -h -A1 'name="theWholeWayRoundWithARealServer"' {} + | tee /tmp/server-test.txt
           test -s /tmp/server-test.txt
           ! grep -q '<skipped' /tmp/server-test.txt
