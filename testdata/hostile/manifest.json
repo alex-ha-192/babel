@@ -240,9 +240,19 @@
     "note": "EncryptedData inside EncryptedData"
   },
   {
+    "file": "attribute-flood-pi.epub",
+    "expect": "book_too_complex",
+    "note": "120,000 attributes after a stray quote"
+  },
+  {
+    "file": "attribute-flood-doctype.epub",
+    "expect": "book_too_complex",
+    "note": "120,000 attributes after a stray quote"
+  },
+  {
     "file": "attribute-flood.epub",
     "expect": "book_too_complex",
-    "note": "one element with 100,000 attributes"
+    "note": "one element with 120,000 attributes"
   },
   {
     "file": "image-over-20mib.epub",

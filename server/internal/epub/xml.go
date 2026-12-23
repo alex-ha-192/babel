@@ -17,59 +17,18 @@ const (
 	maxDepth = 256
 	maxNodes = 100_000
 	// encoding/xml builds an element's whole attribute list before we see it,
-	// so these are counted on the bytes first.
-	maxAttrsPerTag = 100
-	maxAttrs       = 200_000
+	// so these are counted on the bytes first. Ten thousand manifest items
+	// need about half this.
+	maxAttrs = 100_000
 )
 
-// countAttrs refuses a document with huge attribute lists. It only has to
-// count generously: every attribute needs an "=" inside a tag.
+// countAttrs refuses a document with huge attribute lists. Every attribute
+// needs an "=", so it counts them all, wherever they are. Anything cleverer
+// would have to agree with the XML decoder about comments, quotes, processing
+// instructions and DOCTYPEs, and disagreeing lets a book through.
 func countAttrs(data []byte) error {
-	total := 0
-	for i := 0; i < len(data); i++ {
-		if data[i] != '<' {
-			continue
-		}
-		rest := data[i:]
-		skip := func(end string) bool {
-			n := bytes.Index(rest, []byte(end))
-			if n < 0 {
-				i = len(data)
-				return true
-			}
-			i += n + len(end) - 1
-			return true
-		}
-		if bytes.HasPrefix(rest, []byte("<!--")) && skip("-->") {
-			continue
-		}
-		if bytes.HasPrefix(rest, []byte("<![CDATA[")) && skip("]]>") {
-			continue
-		}
-		var quote byte
-		n := 0
-		for i++; i < len(data); i++ {
-			c := data[i]
-			if quote != 0 {
-				if c == quote {
-					quote = 0
-				}
-				continue
-			}
-			if c == '>' {
-				break
-			}
-			switch c {
-			case '"', '\'':
-				quote = c
-			case '=':
-				n++
-				total++
-			}
-			if n > maxAttrsPerTag || total > maxAttrs {
-				return fail(TooComplex, "too many XML attributes")
-			}
-		}
+	if bytes.Count(data, []byte("=")) > maxAttrs {
+		return fail(TooComplex, "too many XML attributes")
 	}
 	return nil
 }

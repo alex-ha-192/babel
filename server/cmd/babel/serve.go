@@ -26,7 +26,8 @@ func newHTTPServer(h http.Handler) *http.Server {
 	return &http.Server{
 		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		// Short, so idle connections can't hold the limit for long.
+		IdleTimeout: 20 * time.Second,
 		// Go adds 4 KiB of slack, so this allows 16 KiB of headers.
 		MaxHeaderBytes: 12 << 10,
 		HTTP2:          &http.HTTP2Config{MaxConcurrentStreams: 32},
