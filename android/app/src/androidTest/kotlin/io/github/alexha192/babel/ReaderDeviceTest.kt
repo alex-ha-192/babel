@@ -354,7 +354,8 @@ class ReaderDeviceTest {
         }
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
-                waitFor("the title, as written") { onScreen(title) }
+                runCatching { waitFor("the title, as written") { onScreen(title) } }
+                    .onFailure { throw AssertionError("the title is not on screen, which shows: ${screenText()}", it) }
             }
             open(id) { scenario ->
                 scenario.onActivity { it.show(Panel.Highlight(mark.id)) }
@@ -367,6 +368,17 @@ class ReaderDeviceTest {
                 context.babel.accounts.clear()
             }
         }
+    }
+
+    private fun screenText(): String {
+        fun all(node: AccessibilityNodeInfo?): List<String> = if (node == null) {
+            emptyList()
+        } else {
+            listOfNotNull(node.text?.toString(), node.contentDescription?.toString()) +
+                (0 until node.childCount).flatMap { all(node.getChild(it)) }
+        }
+        val root = instrumentation.uiAutomation.rootInActiveWindow
+        return "${root?.packageName}: ${all(root).joinToString(" | ")}"
     }
 
     /** Walks the tree itself: Compose does not answer findAccessibilityNodeInfosByText. */
