@@ -69,6 +69,13 @@ KOREADER=/path/to/lib/koreader koreader/tests/run.sh
 `python3` with `cryptography`. The tests run the whole plugin inside KOReader
 with no display; `SHOTS=<dir>` keeps screenshots.
 
+Against the real server, with a second client playing the phone:
+
+```
+(cd server && go build -o /tmp/babel ./cmd/babel)
+BABEL=/tmp/babel KOREADER=/path/to/lib/koreader koreader/tests/live.sh
+```
+
 ## Differences from the plan
 
 - Modules are under `babel.koplugin/babel/`, so their names cannot collide with

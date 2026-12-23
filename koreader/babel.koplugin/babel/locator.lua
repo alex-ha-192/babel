@@ -34,7 +34,8 @@ local function same_text(a, b)
     a, b = squash(a), squash(b)
     local n = math.min(#a, #b)
     if n == 0 then return false end
-    if n < 24 and #a ~= #b then return false end
+    -- A very short piece could be found almost anywhere.
+    if n < 8 and #a ~= #b then return false end
     return a:sub(1, n) == b:sub(1, n)
 end
 

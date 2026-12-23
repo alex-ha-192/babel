@@ -2,9 +2,9 @@ name: koreader
 on:
   push:
     branches: [main]
-    paths: ["koreader/**", "testdata/xpointer/**", ".github/workflows/koreader.yml"]
+    paths: ["koreader/**", "server/**", "testdata/xpointer/**", ".github/workflows/koreader.yml"]
   pull_request:
-    paths: ["koreader/**", "testdata/xpointer/**", ".github/workflows/koreader.yml"]
+    paths: ["koreader/**", "server/**", "testdata/xpointer/**", ".github/workflows/koreader.yml"]
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Banned calls
-        run: koreader/tests/lint.sh
+        run: koreader/tests/lint_test.sh
       - name: KOReader release
         env:
           URL: https://github.com/koreader/koreader/releases/download/v2026.07.1/koreader-linux-x86_64-v2026.07.1.tar.xz
@@ -29,10 +29,18 @@ jobs:
       - name: Test server dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --only-binary=:all: cryptography==50.0.1
+          "$RUNNER_TEMP/venv/bin/pip" install --only-binary=:all: --require-hashes -r koreader/tests/requirements.txt
       - name: Plugin tests
         run: |
           PATH="$RUNNER_TEMP/venv/bin:$PATH" KOREADER="$RUNNER_TEMP/koreader/lib/koreader" koreader/tests/run.sh
       - name: XPointer cases still match the engine
         run: |
           KOREADER="$RUNNER_TEMP/koreader/lib/koreader" python3 -B testdata/xpointer/build.py --check v2026.07.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: The plugin against the real server
+        run: |
+          (cd server && go build -o "$RUNNER_TEMP/babel" ./cmd/babel)
+          BABEL="$RUNNER_TEMP/babel" KOREADER="$RUNNER_TEMP/koreader/lib/koreader" koreader/tests/live.sh
