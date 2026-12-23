@@ -18,6 +18,8 @@ import (
 	"babel/internal/library"
 	"babel/internal/meta"
 	"babel/internal/plain"
+	"babel/internal/reading"
+	"babel/internal/web"
 )
 
 // newHTTPServer sets the limits from S-25. Request and response deadlines are
@@ -75,10 +77,14 @@ func serve(ctx context.Context, cfg config) error {
 	}
 	find := details.New(lib, client)
 	go find.Run(ctx)
-	go maintain(ctx, lib)
+	server := api.New(db, a, lib, find, freeSpace(cfg.data, cfg.books))
+	go maintain(ctx, lib, server.Reading())
 
 	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(db, a, lib, find, freeSpace(cfg.data, cfg.books)).Handler())
+	mux.Handle("/api/", server.Handler())
+	mux.Handle("/opds", server.OPDS())
+	mux.Handle("/opds/", server.OPDS())
+	mux.Handle("/", web.Handler())
 	srv := newHTTPServer(api.Protect(mux))
 	ln, err := net.Listen("tcp", cfg.listen)
 	if err != nil {
@@ -106,9 +112,9 @@ func serve(ctx context.Context, cfg config) error {
 	return err
 }
 
-// maintain scans the books folder at start and every five minutes, and empties
-// old trash.
-func maintain(ctx context.Context, lib *library.Library) {
+// maintain scans the books folder at start and every five minutes, empties old
+// trash and forgets old sync records.
+func maintain(ctx context.Context, lib *library.Library, read *reading.Service) {
 	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()
 	for {
@@ -117,6 +123,9 @@ func maintain(ctx context.Context, lib *library.Library) {
 		}
 		if err := lib.PurgeTrash(); err != nil {
 			slog.Error("emptying the trash failed", "error", plain.Cause(err))
+		}
+		if err := read.Purge(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("forgetting old records failed", "error", plain.Cause(err))
 		}
 		select {
 		case <-ctx.Done():

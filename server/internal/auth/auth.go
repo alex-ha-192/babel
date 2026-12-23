@@ -177,6 +177,14 @@ func (s *Service) limited(addr string, check func() (bool, error)) (bool, error)
 	return right, nil
 }
 
+// Now is the service's clock.
+func (s *Service) Now() time.Time { return s.now() }
+
+// Limited is the same limiter for secrets checked outside this package.
+func (s *Service) Limited(addr string, check func() bool) (bool, error) {
+	return s.limited(addr, func() (bool, error) { return check(), nil })
+}
+
 // Setup creates the owner (S-5).
 func (s *Service) Setup(ctx context.Context, addr, code, username, password string) (string, Session, error) {
 	need, err := s.NeedsSetup(ctx)

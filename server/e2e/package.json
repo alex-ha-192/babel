@@ -1,0 +1,7 @@
+{
+  "name": "babel-web-test",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node web.test.js" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

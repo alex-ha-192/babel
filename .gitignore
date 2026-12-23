@@ -14,3 +14,4 @@ dev-data/
 # The test books for the position converter are source, not a library.
 !testdata/xpointer/books/
 __pycache__/
+node_modules/

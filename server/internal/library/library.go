@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -384,7 +385,18 @@ func (l *Library) change(ctx context.Context, id, query string, args ...any) err
 
 // revive brings back a removed book under its old ID.
 func (l *Library) revive(ctx context.Context, old Book, p string, mtime int64) (Book, error) {
-	err := l.change(ctx, old.ID, "UPDATE books SET deleted = NULL, path = ?, mtime = ? WHERE id = ?", p, mtime, old.ID)
+	err := l.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE books SET deleted = NULL, path = ?, mtime = ? WHERE id = ?", p, mtime, old.ID); err != nil {
+			return err
+		}
+		// Devices dropped what they knew of the book, so send it all again.
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO changes (kind, id)
+			SELECT 'reading', book_id FROM reading WHERE book_id = ?1
+			UNION ALL SELECT 'highlight', id FROM highlights WHERE book_id = ?1`, old.ID); err != nil {
+			return err
+		}
+		return store.Touch(ctx, tx, "book", old.ID)
+	})
 	if err != nil {
 		return Book{}, err
 	}
@@ -467,6 +479,39 @@ func (l *Library) List(ctx context.Context, limit int, after string) (Page, erro
 	}
 	return p, rej.Err()
 }
+
+// All returns every book, sorted by title.
+func (l *Library) All(ctx context.Context) ([]Book, error) {
+	rows, err := l.db.R.QueryContext(ctx, "SELECT "+columns+" FROM books WHERE deleted IS NULL ORDER BY sort_title, id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Book{}
+	for rows.Next() {
+		b, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// ByTitle returns the books whose title or an author contains query, sorted by
+// title. A personal library is small enough to filter here, which also folds
+// case beyond ASCII.
+func (l *Library) ByTitle(ctx context.Context, query string) ([]Book, error) {
+	books, err := l.All(ctx)
+	query = strings.ToLower(query)
+	return slices.DeleteFunc(books, func(b Book) bool {
+		return !strings.Contains(strings.ToLower(b.Title), query) &&
+			!slices.ContainsFunc(b.Authors, func(a string) bool { return strings.Contains(strings.ToLower(a), query) })
+	}), err
+}
+
+// FileName makes a safe file name from text that came from a book.
+func FileName(s, fallback string) string { return fileName(s, fallback) }
 
 // File opens a book's bytes for reading.
 func (l *Library) File(ctx context.Context, id string) (Book, *os.File, error) {

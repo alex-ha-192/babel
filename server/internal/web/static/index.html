@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Babel</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<noscript><p class="gate">Babel needs JavaScript.</p></noscript>
+
+<main id="gate" class="gate" hidden>
+  <p class="brand">Babel</p>
+  <form id="gate-form">
+    <h1 id="gate-title">Sign in</h1>
+    <p id="setup-help" hidden>Enter the setup code from the server log, then choose a username and a password of at least 12 characters.</p>
+    <label id="code-row" hidden>Setup code <input name="setup_code" autocomplete="off" spellcheck="false" maxlength="64"></label>
+    <label>Username <input name="username" autocomplete="username" required maxlength="64"></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <p class="error" id="gate-error" role="alert"></p>
+    <button class="solid" id="gate-submit">Sign in</button>
+  </form>
+</main>
+
+<div id="app" class="app" hidden>
+  <header class="panel">
+    <div class="top">
+      <p class="brand">Babel</p>
+      <button type="button" class="link" id="open-devices">Devices</button>
+    </div>
+    <h1 class="hero"><span>Drop</span><span>your</span><span>books</span></h1>
+    <div>
+      <button type="button" class="solid" id="choose">Choose files</button>
+      <input type="file" id="files" accept=".epub,.kepub" multiple hidden>
+      <p id="upload-status" role="status"></p>
+      <progress id="upload-progress" max="1" hidden></progress>
+      <ul id="upload-problems"></ul>
+    </div>
+  </header>
+  <main class="library">
+    <h2>In your library now</h2>
+    <p id="empty" hidden>Nothing yet. Drop EPUB or KEPUB files anywhere on this page.</p>
+    <ul id="books"></ul>
+    <button type="button" class="link" id="more" hidden>Show more</button>
+    <section id="rejected" hidden>
+      <h2>Files that could not be added</h2>
+      <ul id="rejected-list"></ul>
+    </section>
+  </main>
+</div>
+
+<dialog id="change" aria-labelledby="change-title">
+  <div class="top"><h2 id="change-title">Change book</h2><button type="button" class="link close">Close</button></div>
+  <p class="error" role="alert"></p>
+  <section>
+    <h3>Pick another match</h3>
+    <form id="match-form" class="row">
+      <label class="grow">Search for <input name="q" maxlength="256"></label>
+      <button>Search</button>
+    </form>
+    <ul id="matches"></ul>
+  </section>
+  <section>
+    <h3>Edit the details</h3>
+    <form id="edit-form">
+      <label>Title <input name="title" required maxlength="512"></label>
+      <label>Authors, one per line <textarea name="authors" rows="2"></textarea></label>
+      <div class="row">
+        <label>Year <input name="year" type="number" min="-4000" max="9999"></label>
+        <label>Language <input name="language" maxlength="35"></label>
+      </div>
+      <label>Description <textarea name="description" rows="5" maxlength="8192"></textarea></label>
+      <button class="solid">Save</button>
+    </form>
+  </section>
+  <section>
+    <h3>Cover</h3>
+    <label>Use a picture of your own <input type="file" id="cover-file" accept="image/jpeg,image/png,image/gif,image/webp"></label>
+  </section>
+  <section>
+    <h3>Remove</h3>
+    <p>The book leaves your library and devices. The file is kept in the trash for 30 days.</p>
+    <button type="button" class="danger" id="remove-book">Remove book</button>
+  </section>
+</dialog>
+
+<dialog id="devices" aria-labelledby="devices-title">
+  <div class="top"><h2 id="devices-title">Devices</h2><button type="button" class="link close">Close</button></div>
+  <p class="error" role="alert"></p>
+  <section>
+    <ul id="device-list"></ul>
+    <button type="button" class="solid" id="add-device">Add a phone or Kobo</button>
+    <div id="code-box" role="status" hidden>
+      <p>On the device, enter <strong id="code-address"></strong>, your username, and this code in place of the password. It works once, for 10 minutes.</p>
+      <p class="code" id="code"></p>
+    </div>
+  </section>
+  <section>
+    <h3>Sharing</h3>
+    <label class="check"><input type="checkbox" id="koreader-sync"> Sync reading positions and highlights with KOReader</label>
+    <label class="check"><input type="checkbox" id="opds"> OPDS catalogue, for other reading apps</label>
+    <button type="button" id="opds-password">Make a new OPDS password</button>
+    <dl id="opds-login" hidden><dt>Address</dt><dd></dd><dt>Username</dt><dd></dd><dt>Password, shown once</dt><dd></dd></dl>
+  </section>
+  <section>
+    <h3>Export</h3>
+    <p><a href="/api/v1/export/highlights" download>Highlights and notes</a>, one Markdown file per book, as a zip.</p>
+    <p><a href="/api/v1/export/history" download>Reading history</a>, as JSON.</p>
+    <p><a href="/api/v1/export/catalogue" download>Catalogue</a>, every book's details and cover, as a zip.</p>
+  </section>
+  <section>
+    <h3>Password</h3>
+    <form id="password-form">
+      <label>New password <input name="new_password" type="password" autocomplete="new-password" required minlength="12" maxlength="256"></label>
+      <label class="check"><input type="checkbox" name="remove_devices"> Also remove all devices</label>
+      <button>Change password</button>
+      <p id="password-done" role="status"></p>
+    </form>
+  </section>
+  <section>
+    <h3>Recent activity</h3>
+    <ul id="audit" class="audit"></ul>
+    <button type="button" id="sign-out">Sign out</button>
+  </section>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <form id="confirm-form">
+    <h2 id="confirm-title">Enter your password again</h2>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <p class="error" role="alert"></p>
+    <div class="row"><button class="solid">Continue</button><button type="button" class="link close">Cancel</button></div>
+  </form>
+</dialog>
+</body>
+</html>

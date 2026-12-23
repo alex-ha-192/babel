@@ -288,21 +288,34 @@ func (s *Server) bookFile(w http.ResponseWriter, r *http.Request, p principal) e
 		return err
 	}
 	defer f.Close()
+	d, done := s.stream(w, r, p)
+	defer done()
+	return serveBook(d, r, b, f)
+}
+
+// stream prepares a long response. It ends at once if the device is removed.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request, p principal) (*download, func()) {
 	d := &download{ResponseWriter: w, rc: http.NewResponseController(w)}
 	// A read deadline would cancel a long download.
 	d.rc.SetReadDeadline(time.Time{})
-	if p.device.ID != "" {
-		ctx, done := s.auth.Watch(r.Context(), p.device.ID)
-		// Deferred calls run in reverse, so the hook is unhooked before done
-		// cancels the context.
-		defer done()
-		defer context.AfterFunc(ctx, d.stop)()
-		defer d.finish()
+	if p.device.ID == "" {
+		return d, func() {}
 	}
+	ctx, cancel := s.auth.Watch(r.Context(), p.device.ID)
+	unhook := context.AfterFunc(ctx, d.stop)
+	return d, func() {
+		d.finish()
+		// Unhooked before cancel cancels the context.
+		unhook()
+		cancel()
+	}
+}
+
+func serveBook(w http.ResponseWriter, r *http.Request, b library.Book, f io.ReadSeeker) error {
 	name := path.Base(b.Path)
 	w.Header().Set("Content-Type", "application/epub+zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	w.Header().Set("ETag", `"`+b.SHA256+`"`)
-	http.ServeContent(d, r, "", time.Time{}, f)
+	http.ServeContent(w, r, "", time.Time{}, f)
 	return nil
 }

@@ -9,3 +9,6 @@ updates:
   - package-ecosystem: gradle
     directory: /android
     schedule: {interval: weekly}
+  - package-ecosystem: npm
+    directory: /server/e2e
+    schedule: {interval: weekly}
