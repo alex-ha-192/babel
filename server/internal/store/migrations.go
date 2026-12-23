@@ -1,0 +1,43 @@
+package store
+
+// Times are Unix milliseconds. Never edit a released migration; add one.
+var migrations = []string{`
+CREATE TABLE owner (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	username TEXT NOT NULL,
+	password TEXT NOT NULL,
+	-- goes up with every change, so work checked against an old password is dropped
+	version INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE sessions (
+	hash BLOB PRIMARY KEY,
+	created INTEGER NOT NULL,
+	seen INTEGER NOT NULL,
+	reauth INTEGER NOT NULL
+);
+CREATE TABLE devices (
+	id TEXT PRIMARY KEY,
+	kind TEXT NOT NULL CHECK (kind IN ('phone', 'kobo')),
+	name TEXT NOT NULL,
+	client_version TEXT NOT NULL,
+	token_hash BLOB NOT NULL UNIQUE,
+	created INTEGER NOT NULL,
+	seen INTEGER NOT NULL,
+	removed INTEGER
+);
+CREATE TABLE device_codes (
+	hash BLOB PRIMARY KEY,
+	expires INTEGER NOT NULL
+);
+CREATE TABLE settings (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
+CREATE TABLE audit (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	at INTEGER NOT NULL,
+	event TEXT NOT NULL,
+	address TEXT NOT NULL,
+	device_name TEXT NOT NULL
+);
+`}
