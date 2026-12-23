@@ -338,8 +338,20 @@ async function openBook(id) {
   $("match-form").reset();
   $("cover-file").value = "";
   dialog.querySelector(".error").textContent = "";
+  // Nothing can be typed until the details are in, or their arrival would
+  // overwrite it.
+  editable(false);
   dialog.showModal();
-  await run(dialog, async () => fill(await api("GET", "/books/" + encodeURIComponent(id))));
+  await run(dialog, async () => {
+    const book = await api("GET", "/books/" + encodeURIComponent(id));
+    if (current !== id) return;
+    fill(book);
+    editable(true);
+  });
+}
+
+function editable(yes) {
+  for (const field of $("edit-form").elements) field.disabled = !yes;
 }
 
 function fill(book) {
