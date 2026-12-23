@@ -59,6 +59,11 @@ jobs:
           yes | "$tools/sdkmanager" --licenses >/dev/null || true
           "$tools/sdkmanager" "platforms;android-37.1" emulator platform-tools "$image" >/dev/null
           echo no | "$tools/avdmanager" create avd --force --name ci --package "$image" --device pixel_6
+          # The default data partition (7 GB) does not always fit on the runner's disk.
+          config="$HOME/.config/.android/avd/ci.avd/config.ini"
+          [ -f "$config" ] || config="$HOME/.android/avd/ci.avd/config.ini"
+          sed -i '/^disk\.dataPartition\.size/d' "$config"
+          echo 'disk.dataPartition.size=4G' >> "$config"
       - name: Device tests
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
