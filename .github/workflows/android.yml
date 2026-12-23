@@ -69,4 +69,9 @@ jobs:
           timeout 900 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' ||
             { cat /tmp/emulator.log; "$adb" devices; exit 1; }
           "$adb" shell input keyevent 82
-          ./gradlew connectedDebugAndroidTest || { "$adb" logcat -d -t 2000 | grep -vi 'token' | tail -600; exit 1; }
+          if ! ./gradlew connectedDebugAndroidTest; then
+            # Which tests failed and why, then the end of the device log.
+            "$adb" logcat -d | grep -E -A12 'TestRunner: failed' | grep -vi 'token' | head -150
+            "$adb" logcat -d -t 2000 | grep -vi 'token' | tail -200
+            exit 1
+          fi
