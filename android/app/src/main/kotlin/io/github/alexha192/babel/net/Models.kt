@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Field names follow docs/plan/openapi.yaml. */
+/** Field names follow docs/openapi.yaml. */
 val ApiJson = Json {
     ignoreUnknownKeys = true
     explicitNulls = false

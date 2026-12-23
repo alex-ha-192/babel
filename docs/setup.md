@@ -1,6 +1,6 @@
 # Setting Babel up
 
-For one Proxmox server and one Tailscale network. It takes about half an hour.
+It takes about half an hour.
 Babel is only ever reachable over your tailnet, at `https://babel.<your-tailnet>.ts.net`.
 
 ## Before you start
@@ -21,9 +21,9 @@ You need:
 
 Skip this if you are only trying Babel out on your own computer.
 
-For keeps, make a small Debian or Ubuntu **virtual machine** (2 cores, 2 GB of memory, a disk big enough for your books). Use a virtual machine, not an LXC container: anything that broke out of Docker would then meet a second wall.
+For keeps, give Babel a small Debian or Ubuntu **virtual machine** (2 cores, 2 GB of memory, a disk big enough for your books). Anything that broke out of Docker would then meet a second wall. On Proxmox, use a virtual machine, not an LXC container.
 
-In the Proxmox firewall, block this machine from reaching your home network, apart from DNS and your router. Babel already refuses to fetch from home addresses; this is a second lock.
+In your hypervisor's firewall, block this machine from reaching your home network, apart from DNS and your router. Babel already refuses to fetch from home addresses; this is a second lock.
 
 ## 2. Tailscale
 
@@ -120,7 +120,7 @@ Drop EPUB or KEPUB files on the web page. Books copied into `deploy/books` are p
 
 For a phone or a Kobo, open **Devices** on the web page, then **Add a phone or Kobo**. On the device, enter the address, your username, and the one-time code in place of the password. See [the KOReader plugin](../koreader/README.md) for the Kobo.
 
-The Android app is attached to each [release](https://github.com/alex-ha-192/babel/releases).
+The Android app has no ready-made download yet. [Build it](../android/README.md) and install it on your phone.
 
 A Kobo needs Tailscale of its own. Give it an auth key tagged `tag:kobo`, so that it can only reach Babel.
 
@@ -155,7 +155,7 @@ cd babel && git pull && cd deploy
 sudo docker compose up -d --build
 ```
 
-The base images are pinned to exact versions, and the repository proposes updates to them each week. Merge those, then run the commands above.
+Read the [changelog](../CHANGELOG.md) first: it says when a version needs more than this. The base images are pinned to exact versions, so updating Babel is also how you get their fixes.
 
 ## It doesn't appear in the tailnet
 

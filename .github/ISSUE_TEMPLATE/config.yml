@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/alex-ha-192/babel/security/advisories/new
+    about: Please report vulnerabilities privately, not in an issue.
+  - name: Setup guide
+    url: https://github.com/alex-ha-192/babel/blob/main/docs/setup.md
+    about: Common setup problems and their fixes are at the end.

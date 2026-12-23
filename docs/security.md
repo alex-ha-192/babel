@@ -1,9 +1,11 @@
-# Security
+# Security design
+
+The IDs below (S for the server, A for Android, K for KOReader, B for the build) are used in code comments and tests. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 
 ## What we protect
 
 1. The owner password and device tokens.
-2. The library server, and the Proxmox host and tailnet behind it.
+2. The library server, and the machine and tailnet behind it.
 3. The phone and the Kobo, which open files that strangers made.
 4. Reading history and highlights, which are private.
 5. The books, against loss.
@@ -26,7 +28,7 @@ Tailscale is one layer. Every requirement below must hold even if an attacker is
 
 - Books, titles and highlights on the Kobo can be read by whoever holds it. The hardware gives no way to prevent that. The loss is limited by K-3 to K-5.
 - A new bug in KOReader's engine or Android's WebView could be triggered by a book. We reject malformed files early and limit what a break-in could reach; we can't fix those engines. Keep both updated.
-- Whoever controls the Proxmox host controls Babel.
+- Whoever controls the server's host controls Babel.
 - Titles, authors and ISBNs are sent to Open Library for matching. `BABEL_METADATA=off` stops it.
 
 ## Server requirements
@@ -119,7 +121,7 @@ Files dropped straight into `/books` go through the same checks. A failing file 
 
 | ID | Requirement | Test |
 |---|---|---|
-| K-1 | All traffic goes through our own TLS module, based on `reference/babel_tls.lua`: TLS 1.2 or newer, `verify = {"peer", "fail_if_no_peer_cert"}`, CA file named explicitly, name checked against the certificate before any byte is sent. `ssl.https`, `socket.http` with its own connection and `httpasync` are banned | Run the plugin on **released** KOReader against self-signed, expired, wrong-name, wrong-CA and TLS 1.1 servers, directly and through a proxy: no request reaches any. A grep in CI enforces the ban |
+| K-1 | All traffic goes through our own TLS module, `babel/tls.lua`: TLS 1.2 or newer, `verify = {"peer", "fail_if_no_peer_cert"}`, CA file named explicitly, name checked against the certificate before any byte is sent. `ssl.https`, `socket.http` with its own connection and `httpasync` are banned | Run the plugin on released KOReader against self-signed, expired, wrong-name, wrong-CA and TLS 1.1 servers, directly and through a proxy: no request reaches any. A grep in CI enforces the ban |
 | K-2 | Only `https` addresses. An `http://` address or a bare IP is refused with a message. Redirects are not followed. There is no "ignore certificate" option. If the CA file is missing, refuse | Unit tests |
 | K-3 | The Kobo's token can only read the library and sync. It can't upload, remove books, export, change settings or manage devices | Scope grid |
 | K-4 | The token is stored outside the area visible over USB: `/usr/local/babel/token`, directory 0700, file 0600, written to a temporary file and renamed. If that fails on a Kobo, connecting fails with a message. Other systems use KOReader's settings folder | On the device, connect over USB and search for the token |

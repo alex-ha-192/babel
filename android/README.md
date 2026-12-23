@@ -5,8 +5,8 @@
 ./gradlew connectedDebugAndroidTest   # needs a device or emulator
 ```
 
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Release builds are unsigned until
-the owner's signing key exists.
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Release builds come out
+unsigned: sign them with your own key to install them.
 
 ## The reader
 
@@ -14,11 +14,10 @@ A book is untrusted. `reader/ChapterCleaner` rebuilds every chapter from an allo
 `reader/WebViewGuard` locks each Readium WebView down and serves only the book's own files with a
 policy that allows scripts by nonce, and `BabelApp` sends all other WebView traffic nowhere.
 
-## Where this differs from the plan
+The [design notes](../docs/android.md) say why.
 
-- The content policy in `docs/plan/android.md` cannot work: Chromium ignores a source that contains
-  an underscore, such as `https://readium_assets`. The policy here is stricter: no script by
-  address at all, only Readium's own tags by nonce; its files are served from the book's origin.
+## Good to know
+
 - `compileSdk` is 37.1, which Compose 1.13 requires.
 - Fixed-layout books are shown as ordinary reflowable text.
 
