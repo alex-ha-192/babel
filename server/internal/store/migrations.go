@@ -38,4 +38,38 @@ CREATE TABLE audit (
 	address TEXT NOT NULL,
 	device_name TEXT NOT NULL
 );
+`, `
+CREATE TABLE books (
+	id TEXT PRIMARY KEY,
+	state TEXT NOT NULL,
+	title TEXT NOT NULL,
+	authors TEXT NOT NULL,
+	sort_title TEXT NOT NULL,
+	year INTEGER,
+	language TEXT,
+	description TEXT,
+	isbn TEXT,
+	added INTEGER NOT NULL,
+	cover_version INTEGER NOT NULL DEFAULT 0,
+	edited INTEGER NOT NULL DEFAULT 0,
+	sha256 TEXT NOT NULL UNIQUE,
+	size INTEGER NOT NULL,
+	format TEXT NOT NULL,
+	path TEXT NOT NULL,
+	mtime INTEGER NOT NULL,
+	deleted INTEGER
+);
+CREATE INDEX books_added ON books (added DESC, id DESC) WHERE deleted IS NULL;
+CREATE TABLE rejected (
+	path TEXT PRIMARY KEY,
+	size INTEGER NOT NULL,
+	mtime INTEGER NOT NULL,
+	code TEXT NOT NULL
+);
+CREATE TABLE changes (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	kind TEXT NOT NULL,
+	id TEXT NOT NULL,
+	UNIQUE (kind, id)
+);
 `}

@@ -16,9 +16,12 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"babel/internal/auth"
+	"babel/internal/epub"
+	"babel/internal/library"
 	"babel/internal/store"
 )
 
@@ -72,10 +75,17 @@ type route struct {
 type Server struct {
 	db   *store.DB
 	auth *auth.Service
+	lib  *library.Library
+
+	mu        sync.Mutex
+	uploading map[string]bool // one upload at a time per session
+	freeBytes func() (uint64, error)
 }
 
-// New returns a server.
-func New(db *store.DB, a *auth.Service) *Server { return &Server{db: db, auth: a} }
+// New returns a server. free reports the space left where uploads and books are written.
+func New(db *store.DB, a *auth.Service, lib *library.Library, free func() (uint64, error)) *Server {
+	return &Server{db: db, auth: a, lib: lib, freeBytes: free, uploading: map[string]bool{}}
+}
 
 func (s *Server) routes() []route {
 	return []route{
@@ -97,6 +107,12 @@ func (s *Server) routes() []route {
 		{"GET", "/settings", settings, s.getSettings},
 		{"PATCH", "/settings", settings, s.patchSettings},
 		{"POST", "/opds-password", settings, s.opdsPassword},
+		{"GET", "/books", libraryRead, s.listBooks},
+		{"POST", "/books", libraryWrite, s.upload},
+		{"GET", "/books/{id}", libraryRead, s.getBook},
+		{"PATCH", "/books/{id}", libraryWrite, s.editBook},
+		{"DELETE", "/books/{id}", libraryWrite, s.removeBook},
+		{"GET", "/books/{id}/file", libraryRead, s.bookFile},
 	}
 }
 
@@ -128,7 +144,17 @@ var (
 func translate(err error) *apiError {
 	var ae *apiError
 	var tm auth.TooMany
+	var refused *epub.Error
+	var dup library.Duplicate
 	switch {
+	case errors.As(err, &refused):
+		return fail(422, refused.Code, "The book was refused: "+refused.Reason+".")
+	case errors.As(err, &dup):
+		e := fail(409, "duplicate_book", "This book is already in the library.")
+		e.bookID = dup.ID
+		return e
+	case errors.Is(err, library.ErrNotFound):
+		return errNotFound
 	case errors.As(err, &ae):
 		return ae
 	case errors.As(err, &tm):

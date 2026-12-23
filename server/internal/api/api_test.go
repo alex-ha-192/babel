@@ -13,6 +13,7 @@ import (
 
 	"babel/internal/auth"
 	"babel/internal/contract"
+	"babel/internal/library"
 	"babel/internal/store"
 )
 
@@ -23,6 +24,10 @@ type fixture struct {
 	spec  *contract.Spec
 	clock time.Time
 	code  string
+
+	lib         *library.Library
+	books, data string
+	free        uint64
 }
 
 const (
@@ -46,7 +51,14 @@ func newFixture(t *testing.T) *fixture {
 	if f.code, err = a.SetupCode(ctx); err != nil {
 		t.Fatal(err)
 	}
-	f.srv = New(db, a)
+	f.books, f.data = t.TempDir(), t.TempDir()
+	lib, err := library.Open(db, f.books, f.data, func() time.Time { return f.clock })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(lib.Close)
+	f.lib, f.free = lib, 100<<30
+	f.srv = New(db, a, lib, func() (uint64, error) { return f.free, nil })
 	f.h = Protect(f.srv.Handler())
 	if f.spec, err = contract.Load("../../../docs/plan/openapi.yaml"); err != nil {
 		t.Fatal(err)
