@@ -26,7 +26,11 @@ func expiry(created, seen time.Time) time.Time {
 // SignIn checks the password and returns a new session ID (S-9). old is the ID
 // the browser already had, which stops working.
 func (s *Service) SignIn(ctx context.Context, addr, username, password, old string) (string, Session, error) {
-	right, err := s.limited(addr, func() (bool, error) { return s.checkPassword(ctx, username, password) })
+	var version int64
+	right, err := s.limited(addr, func() (ok bool, err error) {
+		ok, version, err = s.checkPassword(ctx, username, password)
+		return ok, err
+	})
 	if err != nil {
 		return "", Session{}, err
 	}
@@ -34,17 +38,24 @@ func (s *Service) SignIn(ctx context.Context, addr, username, password, old stri
 		s.Audit(ctx, "sign_in_failed", addr, "")
 		return "", Session{}, ErrWrongCredentials
 	}
-	s.Audit(ctx, "sign_in", addr, "")
-	return s.newSession(ctx, old)
+	s.afterCheck()
+	id, sess, err := s.newSession(ctx, old, version)
+	if err == nil {
+		s.Audit(ctx, "sign_in", addr, "")
+	}
+	return id, sess, err
 }
 
-func (s *Service) newSession(ctx context.Context, old string) (string, Session, error) {
-	name, _, err := s.owner(ctx)
+func (s *Service) newSession(ctx context.Context, old string, version int64) (string, Session, error) {
+	o, err := s.owner(ctx)
 	if err != nil {
 		return "", Session{}, err
 	}
 	id, now := randomSecret(), s.now()
 	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if err := unchanged(ctx, tx, version); err != nil {
+			return err
+		}
 		if old != "" {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE hash = ?", hashOf(old)); err != nil {
 				return err
@@ -66,7 +77,7 @@ func (s *Service) newSession(ctx context.Context, old string) (string, Session, 
 	if err != nil {
 		return "", Session{}, err
 	}
-	return id, Session{Hash: hashOf(id), Username: name, ExpiresAt: expiry(now, now), ReauthAt: now}, nil
+	return id, Session{Hash: hashOf(id), Username: o.name, ExpiresAt: expiry(now, now), ReauthAt: now}, nil
 }
 
 // Session looks up a cookie value. ok is false if it is unknown or expired.
@@ -101,7 +112,11 @@ func (s *Service) Fresh(sess Session) bool { return s.now().Sub(sess.ReauthAt) <
 
 // Reauth records that the signed-in owner typed the password again.
 func (s *Service) Reauth(ctx context.Context, addr string, sess Session, password string) (Session, error) {
-	right, err := s.limited(addr, func() (bool, error) { return s.checkPassword(ctx, sess.Username, password) })
+	var version int64
+	right, err := s.limited(addr, func() (ok bool, err error) {
+		ok, version, err = s.checkPassword(ctx, sess.Username, password)
+		return ok, err
+	})
 	if err != nil {
 		return sess, err
 	}
@@ -109,9 +124,20 @@ func (s *Service) Reauth(ctx context.Context, addr string, sess Session, passwor
 		s.Audit(ctx, "sign_in_failed", addr, "")
 		return sess, ErrWrongCredentials
 	}
-	sess.ReauthAt = s.now()
-	_, err = s.db.W.ExecContext(ctx, "UPDATE sessions SET reauth = ? WHERE hash = ?", sess.ReauthAt.UnixMilli(), sess.Hash)
-	return sess, err
+	s.afterCheck()
+	now := s.now()
+	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if err := unchanged(ctx, tx, version); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE sessions SET reauth = ? WHERE hash = ?", now.UnixMilli(), sess.Hash)
+		return err
+	})
+	if err != nil {
+		return sess, err
+	}
+	sess.ReauthAt = now
+	return sess, nil
 }
 
 // SignOut ends one session.
@@ -121,7 +147,31 @@ func (s *Service) SignOut(ctx context.Context, addr string, sess Session) error 
 	return err
 }
 
-// ChangePassword ends every other session and, if asked, removes all devices.
+// live fails if the session has been ended since the request was let in.
+func live(ctx context.Context, tx *sql.Tx, sess Session) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sessions WHERE hash = ?", sess.Hash).Scan(&n); err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrSessionEnded
+	}
+	return nil
+}
+
+// WhileSignedIn runs fn in a transaction only if the session still exists, so
+// a request that was already running can't outlive a password change.
+func (s *Service) WhileSignedIn(ctx context.Context, sess Session, fn func(*sql.Tx) error) error {
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if err := live(ctx, tx, sess); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
+// ChangePassword ends every other session and, if asked, removes all devices,
+// in one step that a dropped connection can't interrupt.
 func (s *Service) ChangePassword(ctx context.Context, addr string, sess Session, password string, removeDevices bool) error {
 	if !ValidPassword(password) {
 		return ErrInvalid
@@ -130,32 +180,30 @@ func (s *Service) ChangePassword(ctx context.Context, addr string, sess Session,
 	if err != nil {
 		return err
 	}
-	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE owner SET password = ? WHERE id = 1", hash); err != nil {
+	ctx = context.WithoutCancel(ctx)
+	var removed []removedDevice
+	err = s.WhileSignedIn(ctx, sess, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE owner SET password = ?, version = version + 1 WHERE id = 1", hash); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE hash <> ?", sess.Hash); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM device_codes")
+		if _, err := tx.ExecContext(ctx, "DELETE FROM device_codes"); err != nil {
+			return err
+		}
+		if !removeDevices {
+			return nil
+		}
+		var err error
+		removed, err = s.markRemoved(ctx, tx, "")
 		return err
 	})
 	if err != nil {
 		return err
 	}
 	s.Audit(ctx, "password_changed", addr, "")
-	if !removeDevices {
-		return nil
-	}
-	devices, err := s.Devices(ctx)
-	if err != nil {
-		return err
-	}
-	for _, d := range devices {
-		if err := s.RemoveDevice(ctx, addr, d.ID); err != nil && !errors.Is(err, ErrNotFound) {
-			return err
-		}
-	}
+	s.cutOff(ctx, addr, removed)
 	return nil
 }
 
@@ -169,7 +217,7 @@ func (s *Service) ResetPassword(ctx context.Context, password string) error {
 		return err
 	}
 	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, "UPDATE owner SET password = ? WHERE id = 1", hash)
+		res, err := tx.ExecContext(ctx, "UPDATE owner SET password = ?, version = version + 1 WHERE id = 1", hash)
 		if err != nil {
 			return err
 		}

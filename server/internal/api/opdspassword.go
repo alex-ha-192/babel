@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"net/http"
 	"strings"
@@ -18,7 +19,17 @@ func (s *Server) opdsPassword(w http.ResponseWriter, r *http.Request, p principa
 	}
 	password := strings.ToLower(rand.Text())[:24]
 	sum := sha256.Sum256([]byte(password))
-	if _, err := s.db.W.ExecContext(r.Context(), putSetting, "opds_password", hex.EncodeToString(sum[:])); err != nil {
+	store := func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(r.Context(), putSetting, "opds_password", hex.EncodeToString(sum[:]))
+		return err
+	}
+	var err error
+	if p.kind == web {
+		err = s.auth.WhileSignedIn(r.Context(), p.session, store)
+	} else {
+		err = s.db.Tx(r.Context(), store)
+	}
+	if err != nil {
 		return err
 	}
 	s.auth.Audit(r.Context(), "opds_password_created", ClientAddress(r), p.device.Name)

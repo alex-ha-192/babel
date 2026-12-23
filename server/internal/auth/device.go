@@ -16,10 +16,10 @@ type Device struct {
 }
 
 // Code makes a one-time code. It replaces any earlier one.
-func (s *Service) Code(ctx context.Context, addr string) (string, time.Time, error) {
+func (s *Service) Code(ctx context.Context, addr string, sess Session) (string, time.Time, error) {
 	code, expires := newCode(), s.now().Add(codeLife)
 	plain, _ := normalCode(code)
-	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+	err := s.WhileSignedIn(ctx, sess, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM device_codes"); err != nil {
 			return err
 		}
@@ -49,23 +49,31 @@ func (s *Service) useCode(ctx context.Context, secret string) (bool, error) {
 	return n == 1, err
 }
 
+// validVersion allows the short plain strings that clients send (S-19).
+func validVersion(v string) bool {
+	return utf8.RuneCountInString(v) <= 32 && (v == "" || ValidName(v))
+}
+
 // Connect makes a device and its token. secret is a one-time code or the
 // password.
 func (s *Service) Connect(ctx context.Context, addr, username, secret, kind, name, version string) (Device, string, error) {
-	if (kind != "phone" && kind != "kobo") || !ValidName(name) || utf8.RuneCountInString(version) > 32 {
+	if (kind != "phone" && kind != "kobo") || !ValidName(name) || !validVersion(version) {
 		return Device{}, "", ErrInvalid
 	}
-	right, err := s.limited(addr, func() (bool, error) {
-		owner, _, err := s.owner(ctx)
+	var passwordVersion int64
+	right, err := s.limited(addr, func() (ok bool, err error) {
+		o, err := s.owner(ctx)
 		if err != nil {
 			return false, err
 		}
-		if owner != "" && owner == username {
+		passwordVersion = o.version
+		if o.name != "" && o.name == username {
 			if ok, err := s.useCode(ctx, secret); ok || err != nil {
 				return ok, err
 			}
 		}
-		return s.checkPassword(ctx, username, secret)
+		ok, passwordVersion, err = s.checkPassword(ctx, username, secret)
+		return ok, err
 	})
 	if err != nil {
 		return Device{}, "", err
@@ -74,11 +82,16 @@ func (s *Service) Connect(ctx context.Context, addr, username, secret, kind, nam
 		s.Audit(ctx, "sign_in_failed", addr, "")
 		return Device{}, "", ErrWrongCredentials
 	}
+	s.afterCheck()
 	token, now := TokenPrefix+randomSecret(), s.now()
 	d := Device{ID: NewID(), Kind: kind, Name: name, ClientVersion: version, CreatedAt: now, LastSeenAt: now}
 	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if err := unchanged(ctx, tx, passwordVersion); err != nil {
+			return err
+		}
 		var n int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM devices WHERE removed IS NULL").Scan(&n); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM devices WHERE removed IS NULL AND seen > ?",
+			now.Add(-DeviceIdleMax).UnixMilli()).Scan(&n); err != nil {
 			return err
 		}
 		if n >= maxDevices {
@@ -153,25 +166,58 @@ func (s *Service) Devices(ctx context.Context) ([]Device, error) {
 	return out, rows.Err()
 }
 
-// RemoveDevice ends a device's token and its open requests (S-8).
+type removedDevice struct{ id, name string }
+
+// markRemoved removes one device, or all of them when id is "".
+func (s *Service) markRemoved(ctx context.Context, tx *sql.Tx, id string) ([]removedDevice, error) {
+	rows, err := tx.QueryContext(ctx,
+		"UPDATE devices SET removed = ? WHERE removed IS NULL AND (? = '' OR id = ?) RETURNING id, name",
+		s.now().UnixMilli(), id, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []removedDevice
+	for rows.Next() {
+		var d removedDevice
+		if err := rows.Scan(&d.id, &d.name); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// cutOff ends the open requests of removed devices (S-8).
+func (s *Service) cutOff(ctx context.Context, addr string, removed []removedDevice) {
+	for _, d := range removed {
+		s.mu.Lock()
+		for cancel := range s.watchers[d.id] {
+			(*cancel)()
+		}
+		delete(s.watchers, d.id)
+		s.mu.Unlock()
+		s.Audit(ctx, "device_removed", addr, d.name)
+	}
+}
+
+// RemoveDevice ends a device's token and its open requests.
 func (s *Service) RemoveDevice(ctx context.Context, addr, id string) error {
-	var name string
-	err := s.db.W.QueryRowContext(ctx,
-		"UPDATE devices SET removed = ? WHERE id = ? AND removed IS NULL RETURNING name",
-		s.now().UnixMilli(), id).Scan(&name)
-	if errors.Is(err, sql.ErrNoRows) {
+	if id == "" {
 		return ErrNotFound
 	}
+	var removed []removedDevice
+	err := s.db.Tx(ctx, func(tx *sql.Tx) (err error) {
+		removed, err = s.markRemoved(ctx, tx, id)
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	for cancel := range s.watchers[id] {
-		(*cancel)()
+	if len(removed) == 0 {
+		return ErrNotFound
 	}
-	delete(s.watchers, id)
-	s.mu.Unlock()
-	s.Audit(ctx, "device_removed", addr, name)
+	s.cutOff(ctx, addr, removed)
 	return nil
 }
 

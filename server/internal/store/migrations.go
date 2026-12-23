@@ -5,7 +5,9 @@ var migrations = []string{`
 CREATE TABLE owner (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	username TEXT NOT NULL,
-	password TEXT NOT NULL
+	password TEXT NOT NULL,
+	-- goes up with every change, so work checked against an old password is dropped
+	version INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE sessions (
 	hash BLOB PRIMARY KEY,

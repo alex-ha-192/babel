@@ -7,7 +7,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -488,7 +491,7 @@ func TestStrictBodies(t *testing.T) {
 			t.Errorf("%q: %d", body, r.status)
 		}
 	}
-	big := `{"username":"` + strings.Repeat("a", maxJSON) + `"}`
+	big := `{"username":"` + strings.Repeat("a", maxPublicJSON) + `"}`
 	if r := f.do(call{method: "POST", path: "/session", body: big}); r.status != 413 {
 		t.Error(r.status)
 	}
@@ -524,5 +527,104 @@ func TestUnknownRoutesAndTailscaleHeaders(t *testing.T) {
 	r := f.do(call{method: "GET", path: "/devices", headers: map[string]string{"Tailscale-User-Login": "alex@example.com"}})
 	if r.status != 401 {
 		t.Error("identity header counted as sign-in")
+	}
+}
+
+// TestParallelSignIns covers S-2: many at once never run more than two hashes.
+func TestParallelSignIns(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	runtime.GC()
+	var peak atomic.Uint64
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var m runtime.MemStats
+		for {
+			runtime.ReadMemStats(&m)
+			peak.Store(max(peak.Load(), m.HeapAlloc))
+			select {
+			case <-stop:
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}()
+	results := make(chan int)
+	for i := range 20 {
+		go func() { results <- f.login(fmt.Sprintf("100.64.3.%d:1", i), testPass).status }()
+	}
+	for range 20 {
+		if s := <-results; s != 201 && s != 503 {
+			t.Error(s)
+		}
+	}
+	close(stop)
+	<-done
+	// Two 64 MiB hashes plus what the collector has not yet taken back.
+	if peak.Load() > 420<<20 {
+		t.Errorf("heap reached %d MiB", peak.Load()>>20)
+	}
+}
+
+// TestSignInTiming covers the timing half of S-3.
+func TestSignInTiming(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	var known, unknown []time.Duration
+	for i := range 21 {
+		for user, into := range map[string]*[]time.Duration{testUser: &known, "nobody": &unknown} {
+			// Steps of a minute keep the limiter out of the way.
+			f.clock = f.clock.Add(time.Minute)
+			start := time.Now()
+			r := f.do(call{method: "POST", path: "/session", addr: fmt.Sprintf("100.64.4.%d:1", i),
+				body: fmt.Sprintf(`{"username":%q,"password":"wrong password!!"}`, user)})
+			*into = append(*into, time.Since(start))
+			if r.status != 401 {
+				t.Fatal(r.status)
+			}
+		}
+	}
+	slices.Sort(known)
+	slices.Sort(unknown)
+	a, b := known[len(known)/2], unknown[len(unknown)/2]
+	if ratio := float64(a) / float64(b); ratio < 0.8 || ratio > 1.25 {
+		t.Error("medians differ:", a, b)
+	}
+}
+
+func TestFailuresDoNotHideEvents(t *testing.T) {
+	f := newFixture(t)
+	s := f.setup()
+	f.connect("phone", testPass)
+	ctx := context.Background()
+	for range 600 {
+		f.srv.auth.Audit(ctx, "sign_in_failed", "100.64.0.66", "")
+	}
+	entries := f.do(call{method: "GET", path: "/audit", cookie: s}).body["entries"].([]any)
+	var found bool
+	failures := 0
+	for _, e := range entries {
+		switch e.(map[string]any)["event"] {
+		case "device_added":
+			found = true
+		case "sign_in_failed":
+			failures++
+		}
+	}
+	if !found || failures != 50 {
+		t.Error("device_added visible:", found, "failures shown:", failures)
+	}
+}
+
+func TestClientVersionIsPlain(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	for _, v := range []string{"\u202e1", "a\nb"} {
+		r := f.do(call{method: "POST", path: "/devices", body: `{"username":"owner","secret":"correct horse battery","kind":"kobo","name":"k","client_version":"` + v + `"}`})
+		if r.status != 400 {
+			t.Error(v, r.status)
+		}
 	}
 }

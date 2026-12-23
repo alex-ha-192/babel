@@ -130,7 +130,7 @@ func (s *Server) deviceCode(w http.ResponseWriter, r *http.Request, p principal)
 	if !s.auth.Fresh(p.session) {
 		return errReauth
 	}
-	code, expires, err := s.auth.Code(r.Context(), ClientAddress(r))
+	code, expires, err := s.auth.Code(r.Context(), ClientAddress(r), p.session)
 	if err != nil {
 		return err
 	}
