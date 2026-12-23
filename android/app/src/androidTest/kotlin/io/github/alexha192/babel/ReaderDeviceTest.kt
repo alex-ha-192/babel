@@ -278,7 +278,16 @@ class ReaderDeviceTest {
             runCatching { waitFor("the previous page") { evaluate(scenario, "window.scrollX") == before } }
                 .onFailure {
                     val now = evaluate(scenario, "window.scrollX + ' of ' + window.innerWidth")
-                    throw AssertionError("no previous page: before=$before next=$next now=$now", it)
+                    var state = ""
+                    scenario.onActivity { activity ->
+                        state = "panel=${activity.state.panel} focus=${activity.hasWindowFocus()}"
+                    }
+                    val asked = evaluate(scenario, "readium.scrollLeft(false)")
+                    val after = evaluate(scenario, "window.scrollX")
+                    throw AssertionError(
+                        "no previous page: before=$before next=$next now=$now $state script=$asked then=$after",
+                        it,
+                    )
                 }
             assertEquals(volume, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
             assertTrue(connections.get() == 0)
