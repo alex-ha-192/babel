@@ -103,8 +103,10 @@ jobs:
           # Debug builds trust authorities the user installed. Install the development server's.
           ca=/tmp/babel-data/dev-ca.pem
           name="$(openssl x509 -subject_hash_old -noout -in "$ca").0"
-          "$adb" root
+          # Right after boot the daemon sometimes drops the connection; try a few times.
+          for i in 1 2 3 4 5; do "$adb" root && break; sleep 5; "$adb" wait-for-device; done
           "$adb" wait-for-device
+          "$adb" shell id | grep -q 'uid=0'
           "$adb" shell mkdir -p /data/misc/user/0/cacerts-added
           "$adb" push "$ca" "/data/misc/user/0/cacerts-added/$name"
           "$adb" shell "chown -R system:system /data/misc/user/0/cacerts-added; chmod 755 /data/misc/user/0/cacerts-added; chmod 644 /data/misc/user/0/cacerts-added/$name; restorecon -R /data/misc/user/0/cacerts-added"
