@@ -4,7 +4,9 @@ set -eu
 t=${1:?usage: fuzz.sh DURATION}
 cd "$(dirname "$0")/../server"
 for pkg in $(go list ./...); do
-	for f in $(go test -list '^Fuzz' "$pkg" | grep '^Fuzz' || true); do
+	# Listing fails on its own line, so a package that doesn't compile stops us.
+	list=$(go test -list '^Fuzz' "$pkg")
+	for f in $(printf '%s\n' "$list" | grep '^Fuzz' || true); do
 		echo "== $pkg $f"
 		go test -run '^$' -fuzz "^$f\$" -fuzztime "$t" "$pkg"
 	done

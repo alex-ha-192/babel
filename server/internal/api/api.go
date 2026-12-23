@@ -16,9 +16,13 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"babel/internal/auth"
+	"babel/internal/epub"
+	"babel/internal/library"
+	"babel/internal/plain"
 	"babel/internal/store"
 )
 
@@ -54,6 +58,10 @@ const (
 	maxJSON    = 1 << 20
 	// Anyone can send to the public routes, so what they may send is tiny.
 	maxPublicJSON = 8 << 10
+	// Unfinished public requests from one address, and how long they get to
+	// send their body, so one machine can't take every connection.
+	maxPublicPerAddress = 8
+	publicBodyTime      = 5 * time.Second
 )
 
 type principal struct {
@@ -74,10 +82,18 @@ type route struct {
 type Server struct {
 	db   *store.DB
 	auth *auth.Service
+	lib  *library.Library
+
+	mu        sync.Mutex
+	uploading map[string]bool // one upload at a time per session
+	public    map[string]int  // unfinished public requests by address
+	freeBytes func() (uint64, error)
 }
 
-// New returns a server.
-func New(db *store.DB, a *auth.Service) *Server { return &Server{db: db, auth: a} }
+// New returns a server. free reports the space left where uploads and books are written.
+func New(db *store.DB, a *auth.Service, lib *library.Library, free func() (uint64, error)) *Server {
+	return &Server{db: db, auth: a, lib: lib, freeBytes: free, uploading: map[string]bool{}, public: map[string]int{}}
+}
 
 func (s *Server) routes() []route {
 	return []route{
@@ -99,6 +115,12 @@ func (s *Server) routes() []route {
 		{"GET", "/settings", settings, s.getSettings},
 		{"PATCH", "/settings", settings, s.patchSettings},
 		{"POST", "/opds-password", settings, s.opdsPassword},
+		{"GET", "/books", libraryRead, s.listBooks},
+		{"POST", "/books", libraryWrite, s.upload},
+		{"GET", "/books/{id}", libraryRead, s.getBook},
+		{"PATCH", "/books/{id}", libraryWrite, s.editBook},
+		{"DELETE", "/books/{id}", libraryWrite, s.removeBook},
+		{"GET", "/books/{id}/file", libraryRead, s.bookFile},
 	}
 }
 
@@ -130,7 +152,17 @@ var (
 func translate(err error) *apiError {
 	var ae *apiError
 	var tm auth.TooMany
+	var refused *epub.Error
+	var dup library.Duplicate
 	switch {
+	case errors.As(err, &refused):
+		return fail(422, refused.Code, "The book was refused: "+refused.Reason+".")
+	case errors.As(err, &dup):
+		e := fail(409, "duplicate_book", "This book is already in the library.")
+		e.bookID = dup.ID
+		return e
+	case errors.Is(err, library.ErrNotFound):
+		return errNotFound
 	case errors.As(err, &ae):
 		return ae
 	case errors.As(err, &tm):
@@ -173,6 +205,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) error {
 }
 
 func writeError(w http.ResponseWriter, e *apiError) {
+	// A refused request must not hold its connection while a body trickles in.
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(time.Second))
 	if e.wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(e.wait.Seconds()))))
 	}
@@ -267,9 +301,33 @@ func (s *Server) authenticate(ctx context.Context, r *http.Request, allow caller
 	return principal{}, errUnauthorized
 }
 
+// enterPublic takes one of an address's slots.
+func (s *Server) enterPublic(addr string) (done func(), ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.public[addr] >= maxPublicPerAddress {
+		return nil, false
+	}
+	s.public[addr]++
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.public[addr]--; s.public[addr] == 0 {
+			delete(s.public, addr)
+		}
+	}, true
+}
+
 func (s *Server) wrap(rt route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if rt.allow&anon != 0 {
+			done, ok := s.enterPublic(ClientAddress(r))
+			if !ok {
+				writeError(w, translate(auth.ErrBusy))
+				return
+			}
+			defer done()
+			http.NewResponseController(w).SetReadDeadline(time.Now().Add(publicBodyTime))
 			r.Body = http.MaxBytesReader(w, r.Body, maxPublicJSON)
 		}
 		p, err := s.authenticate(r.Context(), r, rt.allow)
@@ -281,8 +339,7 @@ func (s *Server) wrap(rt route) http.Handler {
 		}
 		e := translate(err)
 		if e == nil {
-			// Errors from the database and file system, never from input.
-			slog.Error("request failed", "route", rt.method+" "+rt.path, "error", err)
+			slog.Error("request failed", "route", rt.method+" "+rt.path, "error", plain.Cause(err))
 			e = errInternal
 		}
 		writeError(w, e)

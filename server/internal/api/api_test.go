@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -16,6 +17,7 @@ import (
 
 	"babel/internal/auth"
 	"babel/internal/contract"
+	"babel/internal/library"
 	"babel/internal/store"
 )
 
@@ -26,6 +28,10 @@ type fixture struct {
 	spec  *contract.Spec
 	clock time.Time
 	code  string
+
+	lib         *library.Library
+	books, data string
+	free        uint64
 }
 
 const (
@@ -49,7 +55,14 @@ func newFixture(t *testing.T) *fixture {
 	if f.code, err = a.SetupCode(ctx); err != nil {
 		t.Fatal(err)
 	}
-	f.srv = New(db, a)
+	f.books, f.data = t.TempDir(), t.TempDir()
+	lib, err := library.Open(db, f.books, f.data, func() time.Time { return f.clock })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(lib.Close)
+	f.lib, f.free = lib, 100<<30
+	f.srv = New(db, a, lib, func() (uint64, error) { return f.free, nil })
 	f.h = Protect(f.srv.Handler())
 	if f.spec, err = contract.Load("../../../docs/plan/openapi.yaml"); err != nil {
 		t.Fatal(err)
@@ -614,5 +627,53 @@ func TestClientVersionIsPlain(t *testing.T) {
 		if r.status != 400 {
 			t.Error(v, r.status)
 		}
+	}
+}
+
+// One machine holding slow requests open can't use up the server.
+func TestPublicRequestsPerAddress(t *testing.T) {
+	f := newFixture(t)
+	var release []func()
+	for range maxPublicPerAddress {
+		done, ok := f.srv.enterPublic("100.64.0.50")
+		if !ok {
+			t.Fatal("refused early")
+		}
+		release = append(release, done)
+	}
+	ping := func(addr string) int {
+		return f.do(call{method: "POST", path: "/setup", addr: addr + ":1", body: "{}"}).status
+	}
+	if ping("100.64.0.50") != 503 {
+		t.Error("over the cap")
+	}
+	if ping("100.64.0.51") != 400 {
+		t.Error("another address was refused")
+	}
+	for _, done := range release {
+		done()
+	}
+	if ping("100.64.0.50") != 400 || len(f.srv.public) != 0 {
+		t.Error("slots not freed")
+	}
+}
+
+// A request that is refused gives up its connection at once, not after the
+// body deadline.
+func TestRefusedSlowRequestIsDropped(t *testing.T) {
+	f := newFixture(t)
+	srv := httptest.NewServer(f.h)
+	defer srv.Close()
+	for _, path := range []string{"/api/v1/sync", "/api/v1/nope", "/api/v1/books"} {
+		conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.WriteString(conn, "POST "+path+" HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\nabc")
+		conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if _, err := io.ReadAll(conn); err != nil {
+			t.Error(path, "still open after 5 s:", err)
+		}
+		conn.Close()
 	}
 }

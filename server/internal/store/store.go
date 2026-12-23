@@ -108,3 +108,9 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	}
 	return nil
 }
+
+// Touch records that an object changed, which is what sync cursors read.
+func Touch(ctx context.Context, tx *sql.Tx, kind, id string) error {
+	_, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO changes (kind, id) VALUES (?, ?)", kind, id)
+	return err
+}
