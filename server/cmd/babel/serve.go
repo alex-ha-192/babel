@@ -18,6 +18,7 @@ import (
 	"babel/internal/library"
 	"babel/internal/meta"
 	"babel/internal/plain"
+	"babel/internal/web"
 )
 
 // newHTTPServer sets the limits from S-25. Request and response deadlines are
@@ -79,6 +80,7 @@ func serve(ctx context.Context, cfg config) error {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api.New(db, a, lib, find, freeSpace(cfg.data, cfg.books)).Handler())
+	mux.Handle("/", web.Handler())
 	srv := newHTTPServer(api.Protect(mux))
 	ln, err := net.Listen("tcp", cfg.listen)
 	if err != nil {
