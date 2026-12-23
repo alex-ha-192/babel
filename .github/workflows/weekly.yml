@@ -18,3 +18,24 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - run: scripts/fuzz.sh 10m
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Known weaknesses in the program
+        working-directory: server
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: Known weaknesses in the image
+        run: |
+          docker build -t babel:scan server
+          docker save -o "$RUNNER_TEMP/image.tar" babel:scan
+          docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" \
+            anchore/grype@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 \
+            docker-archive:/image.tar --fail-on high

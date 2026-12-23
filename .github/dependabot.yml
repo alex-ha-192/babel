@@ -9,3 +9,9 @@ updates:
   - package-ecosystem: npm
     directory: /server/e2e
     schedule: {interval: weekly}
+  - package-ecosystem: docker
+    directory: /server
+    schedule: {interval: weekly}
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: {interval: weekly}

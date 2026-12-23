@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"babel/internal/meta"
 	"babel/internal/plain"
 	"babel/internal/reading"
+	"babel/internal/store"
 	"babel/internal/web"
 )
 
@@ -78,7 +80,7 @@ func serve(ctx context.Context, cfg config) error {
 	find := details.New(lib, client)
 	go find.Run(ctx)
 	server := api.New(db, a, lib, find, freeSpace(cfg.data, cfg.books))
-	go maintain(ctx, lib, server.Reading())
+	go maintain(ctx, lib, server.Reading(), db, filepath.Join(cfg.data, "backups"))
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", server.Handler())
@@ -113,8 +115,8 @@ func serve(ctx context.Context, cfg config) error {
 }
 
 // maintain scans the books folder at start and every five minutes, empties old
-// trash and forgets old sync records.
-func maintain(ctx context.Context, lib *library.Library, read *reading.Service) {
+// trash, forgets old sync records and backs the database up once a day.
+func maintain(ctx context.Context, lib *library.Library, read *reading.Service, db *store.DB, backups string) {
 	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()
 	for {
@@ -123,6 +125,9 @@ func maintain(ctx context.Context, lib *library.Library, read *reading.Service) 
 		}
 		if err := lib.PurgeTrash(); err != nil {
 			slog.Error("emptying the trash failed", "error", plain.Cause(err))
+		}
+		if err := db.Backup(ctx, backups, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Error("backing up the database failed", "error", plain.Cause(err))
 		}
 		if err := read.Purge(ctx); err != nil && ctx.Err() == nil {
 			slog.Error("forgetting old records failed", "error", plain.Cause(err))

@@ -1,0 +1,47 @@
+# Babel and the Tailscale node that is the only way to reach it. No port is
+# published: see docs/setup.md before changing anything here.
+services:
+  tailscale:
+    image: tailscale/tailscale:stable@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+    hostname: babel # appears in public certificate logs, so keep it dull
+    environment:
+      TS_AUTHKEY: file:/run/secrets/ts_authkey
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_EXTRA_ARGS: --advertise-tags=tag:babel
+      TS_SERVE_CONFIG: /config/serve.json
+    secrets: [ts_authkey]
+    volumes:
+      - tailscale:/var/lib/tailscale
+      - ./serve:/config:ro
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  babel:
+    build: {context: ../server}
+    image: babel:local
+    network_mode: service:tailscale
+    environment:
+      # Loopback only: tailscale serve is what speaks to other machines.
+      BABEL_LISTEN: 127.0.0.1:8080
+      GOMEMLIMIT: 400MiB
+    volumes:
+      - ./data:/data
+      - ./books:/books
+    user: "10001:10001"
+    read_only: true
+    tmpfs: ["/tmp:size=64m,noexec,nosuid,nodev"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 128
+    healthcheck: {test: ["CMD", "/babel", "healthcheck"], interval: 60s}
+    depends_on: [tailscale]
+    restart: unless-stopped
+
+secrets:
+  ts_authkey: {file: ./secrets/ts_authkey}
+volumes:
+  tailscale:

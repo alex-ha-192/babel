@@ -59,3 +59,15 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
           BABEL_BIN="$RUNNER_TEMP/babel" npm test
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image and check how it runs
+        run: |
+          deploy/check.sh
+          mkdir -p deploy/secrets && touch deploy/secrets/ts_authkey
+          docker compose -f deploy/compose.yaml config -q
