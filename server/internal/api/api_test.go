@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -626,5 +627,51 @@ func TestClientVersionIsPlain(t *testing.T) {
 		if r.status != 400 {
 			t.Error(v, r.status)
 		}
+	}
+}
+
+// One machine holding slow requests open can't use up the server.
+func TestPublicRequestsPerAddress(t *testing.T) {
+	f := newFixture(t)
+	var release []func()
+	for range maxPublicPerAddress {
+		done, ok := f.srv.enterPublic("100.64.0.50")
+		if !ok {
+			t.Fatal("refused early")
+		}
+		release = append(release, done)
+	}
+	ping := func(addr string) int { return f.do(call{method: "POST", path: "/setup", addr: addr + ":1", body: "{}"}).status }
+	if ping("100.64.0.50") != 503 {
+		t.Error("over the cap")
+	}
+	if ping("100.64.0.51") != 400 {
+		t.Error("another address was refused")
+	}
+	for _, done := range release {
+		done()
+	}
+	if ping("100.64.0.50") != 400 || len(f.srv.public) != 0 {
+		t.Error("slots not freed")
+	}
+}
+
+// A request that is refused gives up its connection at once, not after the
+// body deadline.
+func TestRefusedSlowRequestIsDropped(t *testing.T) {
+	f := newFixture(t)
+	srv := httptest.NewServer(f.h)
+	defer srv.Close()
+	for _, path := range []string{"/api/v1/sync", "/api/v1/nope", "/api/v1/books"} {
+		conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.WriteString(conn, "POST "+path+" HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\nabc")
+		conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if _, err := io.ReadAll(conn); err != nil {
+			t.Error(path, "still open after 5 s:", err)
+		}
+		conn.Close()
 	}
 }

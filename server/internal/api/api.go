@@ -58,6 +58,10 @@ const (
 	maxJSON    = 1 << 20
 	// Anyone can send to the public routes, so what they may send is tiny.
 	maxPublicJSON = 8 << 10
+	// Unfinished public requests from one address, and how long they get to
+	// send their body, so one machine can't take every connection.
+	maxPublicPerAddress = 8
+	publicBodyTime      = 5 * time.Second
 )
 
 type principal struct {
@@ -82,12 +86,13 @@ type Server struct {
 
 	mu        sync.Mutex
 	uploading map[string]bool // one upload at a time per session
+	public    map[string]int  // unfinished public requests by address
 	freeBytes func() (uint64, error)
 }
 
 // New returns a server. free reports the space left where uploads and books are written.
 func New(db *store.DB, a *auth.Service, lib *library.Library, free func() (uint64, error)) *Server {
-	return &Server{db: db, auth: a, lib: lib, freeBytes: free, uploading: map[string]bool{}}
+	return &Server{db: db, auth: a, lib: lib, freeBytes: free, uploading: map[string]bool{}, public: map[string]int{}}
 }
 
 func (s *Server) routes() []route {
@@ -200,6 +205,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) error {
 }
 
 func writeError(w http.ResponseWriter, e *apiError) {
+	// A refused request must not hold its connection while a body trickles in.
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(time.Second))
 	if e.wait > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(e.wait.Seconds()))))
 	}
@@ -294,9 +301,33 @@ func (s *Server) authenticate(ctx context.Context, r *http.Request, allow caller
 	return principal{}, errUnauthorized
 }
 
+// enterPublic takes one of an address's slots.
+func (s *Server) enterPublic(addr string) (done func(), ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.public[addr] >= maxPublicPerAddress {
+		return nil, false
+	}
+	s.public[addr]++
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.public[addr]--; s.public[addr] == 0 {
+			delete(s.public, addr)
+		}
+	}, true
+}
+
 func (s *Server) wrap(rt route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if rt.allow&anon != 0 {
+			done, ok := s.enterPublic(ClientAddress(r))
+			if !ok {
+				writeError(w, translate(auth.ErrBusy))
+				return
+			}
+			defer done()
+			http.NewResponseController(w).SetReadDeadline(time.Now().Add(publicBodyTime))
 			r.Body = http.MaxBytesReader(w, r.Body, maxPublicJSON)
 		}
 		p, err := s.authenticate(r.Context(), r, rt.allow)
