@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "babel-device-token"
+description = "Babel device token"
+regex = '''bbl_[A-Za-z0-9_-]{43}'''
+keywords = ["bbl_"]
+
+[[rules.allowlists]]
+description = "the made-up token in the golden files"
+regexes = ['''bbl_A{43}''']
