@@ -22,6 +22,7 @@ import (
 	"babel/internal/auth"
 	"babel/internal/epub"
 	"babel/internal/library"
+	"babel/internal/plain"
 	"babel/internal/store"
 )
 
@@ -307,8 +308,7 @@ func (s *Server) wrap(rt route) http.Handler {
 		}
 		e := translate(err)
 		if e == nil {
-			// Errors from the database and file system, never from input.
-			slog.Error("request failed", "route", rt.method+" "+rt.path, "error", err)
+			slog.Error("request failed", "route", rt.method+" "+rt.path, "error", plain.Cause(err))
 			e = errInternal
 		}
 		writeError(w, e)

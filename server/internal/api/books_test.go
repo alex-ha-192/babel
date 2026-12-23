@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -250,5 +251,22 @@ func TestRemovalEndsDownloads(t *testing.T) {
 	n, err := io.Copy(io.Discard, res.Body)
 	if err == nil || n > 32<<20 {
 		t.Fatal("download went on after removal", n, err)
+	}
+}
+
+func TestOddRejectedNames(t *testing.T) {
+	f := newFixture(t)
+	s := f.setup()
+	for _, name := range []string{"caf\xe9.epub", "a\u202eb.epub"} {
+		if err := os.WriteFile(filepath.Join(f.books, name), []byte("bad"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.lib.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r := f.do(call{method: "GET", path: "/books", cookie: s})
+	if r.status != 200 || len(r.body["rejected_files"].([]any)) != 2 || strings.ContainsRune(fmt.Sprint(r.body), '\u202e') {
+		t.Fatal(r.status, r.body)
 	}
 }

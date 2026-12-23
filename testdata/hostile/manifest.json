@@ -213,5 +213,55 @@
     "file": "long-title.epub",
     "expect": "accept",
     "note": "5,000 character title"
+  },
+  {
+    "file": "understated-size.epub",
+    "expect": "not_an_epub",
+    "note": "an entry unpacks to more than its header says"
+  },
+  {
+    "file": "partly-overlapping.epub",
+    "expect": "unsafe_archive",
+    "note": "one entry runs into the next"
+  },
+  {
+    "file": "entity-container.epub",
+    "expect": "not_an_epub",
+    "note": "entity expansion in container.xml"
+  },
+  {
+    "file": "entity-encryption.epub",
+    "expect": "not_an_epub",
+    "note": "entity expansion in encryption.xml"
+  },
+  {
+    "file": "nested-encryption.epub",
+    "expect": "copy_protected",
+    "note": "EncryptedData inside EncryptedData"
+  },
+  {
+    "file": "attribute-flood.epub",
+    "expect": "book_too_complex",
+    "note": "one element with 100,000 attributes"
+  },
+  {
+    "file": "image-over-20mib.epub",
+    "expect": "book_too_complex",
+    "note": "PNG over 20 MiB"
+  },
+  {
+    "file": "css-over-10mib.epub",
+    "expect": "book_too_complex",
+    "note": "one CSS entry over 10 MiB"
+  },
+  {
+    "file": "jpeg-12-bit.epub",
+    "expect": "book_too_complex",
+    "note": "12-bit JPEG claiming 65535 x 65535"
+  },
+  {
+    "file": "bmp-image.epub",
+    "expect": "book_too_complex",
+    "note": "BMP claiming 60000 x 60000"
   }
 ]

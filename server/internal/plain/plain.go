@@ -3,7 +3,10 @@
 package plain
 
 import (
+	"errors"
 	"html"
+	"io/fs"
+	"os"
 	"regexp"
 	"strings"
 	"unicode"
@@ -68,4 +71,18 @@ func Block(s string, max int) string {
 		}
 	}
 	return clip(strings.Join(out, "\n"), max)
+}
+
+// Cause returns an error's message without the file paths the os package puts
+// in it, which usually hold a book's title.
+func Cause(err error) string {
+	var pe *fs.PathError
+	var le *os.LinkError
+	switch {
+	case errors.As(err, &pe):
+		return pe.Op + ": " + pe.Err.Error()
+	case errors.As(err, &le):
+		return le.Op + ": " + le.Err.Error()
+	}
+	return err.Error()
 }

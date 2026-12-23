@@ -15,6 +15,7 @@ import (
 
 	"babel/internal/api"
 	"babel/internal/library"
+	"babel/internal/plain"
 )
 
 // newHTTPServer sets the limits from S-25. Request and response deadlines are
@@ -103,10 +104,10 @@ func maintain(ctx context.Context, lib *library.Library) {
 	defer t.Stop()
 	for {
 		if err := lib.Scan(ctx); err != nil && ctx.Err() == nil {
-			slog.Error("scanning the books folder failed", "error", errors.Unwrap(err))
+			slog.Error("scanning the books folder failed", "error", plain.Cause(err))
 		}
 		if err := lib.PurgeTrash(); err != nil {
-			slog.Error("emptying the trash failed", "error", errors.Unwrap(err))
+			slog.Error("emptying the trash failed", "error", plain.Cause(err))
 		}
 		select {
 		case <-ctx.Done():

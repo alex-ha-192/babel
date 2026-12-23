@@ -453,6 +453,10 @@ func (l *Library) List(ctx context.Context, limit int, after string) (Page, erro
 		if err := rej.Scan(&r.Name, &r.Code); err != nil {
 			return p, err
 		}
+		// File names are bytes and may be anything.
+		if r.Name = plain.Line(strings.ToValidUTF8(r.Name, "?"), 512); r.Name == "" {
+			r.Name = "?"
+		}
 		p.Rejected = append(p.Rejected, r)
 	}
 	return p, rej.Err()
@@ -464,17 +468,25 @@ func (l *Library) File(ctx context.Context, id string) (Book, *os.File, error) {
 	if err != nil {
 		return b, nil, err
 	}
-	// A file that changed since it was checked is not served until the next
-	// scan has looked at it.
 	info, err := l.books.Lstat(b.Path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != b.Size || info.ModTime().UnixNano() != b.MTime {
+	if err != nil || !info.Mode().IsRegular() {
 		return b, nil, ErrNotFound
 	}
 	f, err := l.books.Open(b.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return b, nil, ErrNotFound
 	}
-	return b, f, err
+	if err != nil {
+		return b, nil, err
+	}
+	// Compared on the open file: what changed since it was checked is not
+	// served until the next scan has looked at it.
+	info, err = f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != b.Size || info.ModTime().UnixNano() != b.MTime {
+		f.Close()
+		return b, nil, ErrNotFound
+	}
+	return b, f, nil
 }
 
 // Edit holds the owner's changes. A nil field stays as it is; an empty value

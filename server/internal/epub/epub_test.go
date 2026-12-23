@@ -9,13 +9,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
-	"time"
 )
 
 const hostile = "../../../testdata/hostile"
 
 func check(data []byte) (*Book, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()
 	return Check(ctx, bytes.NewReader(data), int64(len(data)))
 }
@@ -84,5 +83,5 @@ func FuzzCheck(f *testing.F) {
 
 func FuzzPackage(f *testing.F) {
 	f.Add([]byte(`<package><metadata><title>a</title></metadata><manifest/><spine/></package>`))
-	f.Fuzz(func(t *testing.T, data []byte) { parseXML(data) })
+	f.Fuzz(func(t *testing.T, data []byte) { parseXML(context.Background(), data) })
 }

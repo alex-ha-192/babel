@@ -6,9 +6,11 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"babel/internal/epub"
+	"babel/internal/plain"
 )
 
 const maxFiles = 50_000
@@ -21,11 +23,17 @@ func isBook(name string) bool {
 type found struct{ size, mtime int64 }
 
 // walk lists the book files. Links and hidden entries are skipped.
-func (l *Library) walk(ctx context.Context) (map[string]found, error) {
+func (l *Library) walk(ctx context.Context) (map[string]found, []string, error) {
 	out := map[string]found{}
+	var unread []string
 	err := fs.WalkDir(l.books.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			// An unreadable folder must not look like deleted books.
+			// Skip it, and remember not to treat its books as deleted.
+			if p != "." && d != nil && d.IsDir() {
+				slog.Warn("a folder in the books folder could not be read", "error", plain.Cause(err))
+				unread = append(unread, p+"/")
+				return fs.SkipDir
+			}
 			return err
 		}
 		if err := ctx.Err(); err != nil {
@@ -50,7 +58,7 @@ func (l *Library) walk(ctx context.Context) (map[string]found, error) {
 		out[p] = found{info.Size(), info.ModTime().UnixNano()}
 		return nil
 	})
-	return out, err
+	return out, unread, err
 }
 
 func (l *Library) all(ctx context.Context) ([]Book, error) {
@@ -75,7 +83,7 @@ func (l *Library) all(ctx context.Context) ([]Book, error) {
 func (l *Library) Scan(ctx context.Context) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	files, err := l.walk(ctx)
+	files, unread, err := l.walk(ctx)
 	if err != nil {
 		return err
 	}
@@ -125,7 +133,7 @@ func (l *Library) Scan(ctx context.Context) error {
 				return ctx.Err()
 			}
 			// The path is not logged: it usually holds the title.
-			slog.Warn("a file in the books folder could not be read", "error", errors.Unwrap(err))
+			slog.Warn("a file in the books folder could not be read", "error", plain.Cause(err))
 		}
 	}
 	// An empty folder is more likely an unmounted disk than a cleared library.
@@ -137,7 +145,8 @@ func (l *Library) Scan(ctx context.Context) error {
 		return err
 	}
 	for _, b := range books {
-		if _, ok := files[b.Path]; !b.Deleted && !ok {
+		hidden := slices.ContainsFunc(unread, func(dir string) bool { return strings.HasPrefix(b.Path, dir) })
+		if _, ok := files[b.Path]; !b.Deleted && !ok && !hidden {
 			if err := l.change(ctx, b.ID, "UPDATE books SET deleted = ? WHERE id = ?", l.now().UnixMilli(), b.ID); err != nil {
 				return err
 			}

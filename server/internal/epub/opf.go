@@ -1,6 +1,7 @@
 package epub
 
 import (
+	"context"
 	"regexp"
 	"slices"
 	"strconv"
@@ -71,12 +72,12 @@ func Language(s string) string {
 	return ""
 }
 
-func (b *Book) readPackage() error {
+func (b *Book) readPackage(ctx context.Context) error {
 	data, err := b.Open("META-INF/container.xml", maxXML)
 	if err != nil {
 		return fail(NotEPUB, "no container.xml")
 	}
-	root, err := parseXML(data)
+	root, err := parseXML(ctx, data)
 	if err != nil {
 		return err
 	}
@@ -89,7 +90,7 @@ func (b *Book) readPackage() error {
 	if err != nil {
 		return err
 	}
-	opf, err := parseXML(data)
+	opf, err := parseXML(ctx, data)
 	if err != nil {
 		return err
 	}
@@ -98,15 +99,27 @@ func (b *Book) readPackage() error {
 		return fail(NotEPUB, "incomplete package document")
 	}
 
+	refs := spine.all("itemref")
+	if len(refs) < 1 || len(refs) > maxSpine {
+		return fail(TooComplex, "spine must have 1 to 5,000 items")
+	}
 	items := map[string]*elem{}
+	// Each item is resolved once, so repeated references share one string.
+	names := map[string]string{}
 	mediaTypes := map[string]string{}
 	for _, it := range manifest.all("item") {
 		name := resolve(opfName, it.attrs["href"])
 		items[it.attrs["id"]] = it
+		names[it.attrs["id"]] = name
 		if name == "" {
 			continue
 		}
-		mt := strings.ToLower(it.attrs["media-type"])
+		mt := strings.TrimSpace(strings.ToLower(it.attrs["media-type"]))
+		// Other picture formats can't be measured here, but the devices
+		// might still decode them.
+		if kind, ok := strings.CutPrefix(mt, "image/"); ok && !slices.Contains(imageTypes, kind) {
+			return fail(TooComplex, "unsupported image type")
+		}
 		mediaTypes[name] = mt
 		if f := b.entries[name]; f != nil && (strings.Contains(mt, "xml") || mt == "text/css" || mt == "text/html") && f.UncompressedSize64 > maxXML {
 			return fail(TooComplex, "text entry over 10 MiB")
@@ -115,19 +128,11 @@ func (b *Book) readPackage() error {
 			b.Cover = name
 		}
 	}
-	if err := checkEncryption(b, mediaTypes); err != nil {
+	if err := checkEncryption(ctx, b, mediaTypes); err != nil {
 		return err
 	}
-	refs := spine.all("itemref")
-	if len(refs) < 1 || len(refs) > maxSpine {
-		return fail(TooComplex, "spine must have 1 to 5,000 items")
-	}
 	for _, ref := range refs {
-		name := ""
-		if it := items[ref.attrs["idref"]]; it != nil {
-			name = resolve(opfName, it.attrs["href"])
-		}
-		b.Spine = append(b.Spine, name)
+		b.Spine = append(b.Spine, names[ref.attrs["idref"]])
 	}
 
 	text := func(e *elem, max int) string { return plain.Line(e.text.String(), max) }

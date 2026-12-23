@@ -252,6 +252,41 @@ func main() {
 	client("lua-title", "Lua in the title", book{title: `"]]os.execute("x")--`})
 	client("long-title", "5,000 character title", book{title: strings.Repeat("Long ", 1000)})
 
+	// Cases for limits the first set did not prove.
+	understated := pack(append(book{}.entries(), entry{name: "OEBPS/lie.bin", data: []byte(strings.Repeat("more than it says ", 100))}))
+	last := bytes.LastIndex(understated, []byte{'P', 'K', 1, 2})
+	binary.LittleEndian.PutUint32(understated[last+24:], 10)
+	write("understated-size.epub", "not_an_epub", "an entry unpacks to more than its header says", understated)
+
+	part := pack(append(book{}.entries(), entry{name: "OEBPS/a.txt", data: []byte(strings.Repeat("a", 100))}, entry{name: "OEBPS/b.txt", data: []byte(strings.Repeat("b", 100))}))
+	last = bytes.LastIndex(part, []byte{'P', 'K', 1, 2})
+	prev := bytes.LastIndex(part[:last], []byte{'P', 'K', 1, 2})
+	binary.LittleEndian.PutUint32(part[prev+20:], binary.LittleEndian.Uint32(part[prev+20:])+40)
+	write("partly-overlapping.epub", "unsafe_archive", "one entry runs into the next", part)
+
+	dtd := func(root string) string { return strings.Replace(laughs, "DOCTYPE package", "DOCTYPE "+root, 1) }
+	es := book{}.entries()
+	es[1].data = []byte(dtd("container") + strings.Replace(strings.TrimPrefix(container, `<?xml version="1.0"?>`), `media-type=`, `id="&d;" media-type=`, 1))
+	write("entity-container.epub", "not_an_epub", "entity expansion in container.xml", pack(es))
+	add("entity-encryption.epub", "not_an_epub", "entity expansion in encryption.xml", extra(
+		file("META-INF/encryption.xml", dtd("encryption")+`<encryption><EncryptedData><CipherData><CipherReference URI="&d;"/></CipherData></EncryptedData></encryption>`)))
+	add("nested-encryption.epub", "copy_protected", "EncryptedData inside EncryptedData", extra(
+		file("META-INF/encryption.xml", `<encryption>`+strings.Repeat("<EncryptedData>", 200)+strings.Repeat(`<CipherReference URI="f.otf"/>`, 20000)+strings.Repeat("</EncryptedData>", 200)+`</encryption>`)))
+	var attrs strings.Builder
+	for i := range 100_000 {
+		fmt.Fprintf(&attrs, ` a%d=""`, i)
+	}
+	add("attribute-flood.epub", "book_too_complex", "one element with 100,000 attributes", book{prolog: "<!-- x -->", title: "<x" + attrs.String() + "/>"})
+
+	bigPNG := append(png(100, 100)[:33], padded(21<<20)...)
+	add("image-over-20mib.epub", "book_too_complex", "PNG over 20 MiB", extra(entry{name: "OEBPS/i.png", data: bigPNG}))
+	add("css-over-10mib.epub", "book_too_complex", "one CSS entry over 10 MiB", extra(entry{name: "OEBPS/big.css", data: padded(11 << 20)}))
+	// A 12-bit JPEG, which many decoders can show and Go can't measure.
+	jpeg12 := []byte{0xff, 0xd8, 0xff, 0xc1, 0x00, 0x0b, 12, 0xff, 0xff, 0xff, 0xff, 1, 1, 0x11, 0, 0xff, 0xd9}
+	add("jpeg-12-bit.epub", "book_too_complex", "12-bit JPEG claiming 65535 x 65535", extra(entry{name: "OEBPS/i.jpg", data: jpeg12}))
+	bmp := append([]byte("BM\x36\x00\x00\x00\x00\x00\x00\x00\x36\x00\x00\x00\x28\x00\x00\x00"), 0x60, 0xea, 0, 0, 0x60, 0xea, 0, 0)
+	add("bmp-image.epub", "book_too_complex", "BMP claiming 60000 x 60000", extra(entry{name: "OEBPS/i.dat", data: bmp}))
+
 	j, _ := json.MarshalIndent(list, "", "  ")
 	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), append(j, '\n'), 0o644); err != nil {
 		log.Fatal(err)

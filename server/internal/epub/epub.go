@@ -49,7 +49,14 @@ const (
 	maxImage     = 20 << 20
 	maxSpine     = 5_000
 	maxEntryName = 1024
+	maxDirectory = 8 << 20
 )
+
+// imageTypes are the pictures a book may declare.
+var imageTypes = []string{"jpeg", "jpg", "png", "gif", "webp", "svg+xml"}
+
+// otherPictures are formats we can't measure, so books may not carry them.
+var otherPictures = []string{".bmp", ".tif", ".tiff", ".avif", ".heic", ".heif", ".jxl", ".jp2", ".j2k"}
 
 // Book is an archive that has passed every check.
 type Book struct {
@@ -169,6 +176,19 @@ func checkDirectory(files []*zip.File) (map[string]*zip.File, error) {
 	return entries, nil
 }
 
+func isOtherPicture(head []byte) bool {
+	s := string(head)
+	switch {
+	case len(s) >= 10 && s[:2] == "BM" && s[6:10] == "\x00\x00\x00\x00": // BMP
+	case strings.HasPrefix(s, "II*\x00"), strings.HasPrefix(s, "MM\x00*"): // TIFF
+	case len(s) >= 12 && s[4:8] == "ftyp": // AVIF, HEIC
+	case strings.HasPrefix(s, "\xff\x0a"), strings.HasPrefix(s, "\x00\x00\x00\x0cJXL "), strings.HasPrefix(s, "\x00\x00\x00\x0cjP  "):
+	default:
+		return false
+	}
+	return true
+}
+
 func isImage(head []byte) bool {
 	return bytes.HasPrefix(head, []byte("\x89PNG")) || bytes.HasPrefix(head, []byte("\xff\xd8\xff")) ||
 		bytes.HasPrefix(head, []byte("GIF8")) ||
@@ -186,19 +206,40 @@ func unpack(ctx context.Context, b *Book) error {
 			return fail(NotEPUB, "entry does not open")
 		}
 		ext := strings.ToLower(path.Ext(name))
+		if slices.Contains(otherPictures, ext) {
+			r.Close()
+			return fail(TooComplex, "unsupported image type")
+		}
 		isText := slices.Contains(textTypes, ext)
 		isChapter := ext == ".xhtml" || ext == ".html" || ext == ".htm"
 		var size int64
-		var keep bytes.Buffer // whole chapters and images, within their limits
-		wanted := isChapter
-		for {
+		var keep bytes.Buffer // whole chapters and pictures, within their limits
+		picture, wanted, sniffed := false, isChapter, false
+		for first := true; ; first = false {
 			if err := ctx.Err(); err != nil {
 				r.Close()
 				return err
 			}
-			n, err := r.Read(buf)
-			if size == 0 && n > 0 && isImage(buf[:n]) {
-				wanted = true
+			var n int
+			var err error
+			if first {
+				// A stream can be cut to yield one byte at a time, so ask
+				// for enough to recognise the format.
+				n, err = io.ReadFull(r, buf)
+				if err == io.ErrUnexpectedEOF {
+					err = io.EOF
+				}
+			} else {
+				n, err = r.Read(buf)
+			}
+			if !sniffed {
+				sniffed = true
+				if isOtherPicture(buf[:n]) {
+					r.Close()
+					return fail(TooComplex, "unsupported image type")
+				}
+				picture = isImage(buf[:n])
+				wanted = wanted || picture
 			}
 			size += int64(n)
 			total += int64(n)
@@ -212,6 +253,9 @@ func unpack(ctx context.Context, b *Book) error {
 			case isText && size > maxXML:
 				r.Close()
 				return fail(TooComplex, "text entry over 10 MiB")
+			case picture && size > maxImage:
+				r.Close()
+				return fail(TooComplex, "image over 20 MiB")
 			}
 			if wanted && keep.Len() < maxImage {
 				keep.Write(buf[:n])
@@ -229,13 +273,14 @@ func unpack(ctx context.Context, b *Book) error {
 		if isChapter && bytes.Contains(data, []byte("koboSpan")) {
 			b.KEPUB = true
 		}
-		if isImage(data) {
+		if picture {
+			// What can't be measured here could still be huge to a device.
 			cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-			if err == nil && int64(cfg.Width)*int64(cfg.Height) > maxPixels {
-				return fail(TooComplex, "image over 50 megapixels")
+			if err != nil {
+				return fail(TooComplex, "image can't be measured")
 			}
-			if err != nil && size > maxImage {
-				return fail(TooComplex, "image too large to measure")
+			if int64(cfg.Width)*int64(cfg.Height) > maxPixels {
+				return fail(TooComplex, "image over 50 megapixels")
 			}
 		}
 	}
@@ -248,17 +293,17 @@ func resolve(from, href string) string {
 	if u, err := url.PathUnescape(href); err == nil {
 		href = u
 	}
-	if href == "" || strings.Contains(href, "://") || strings.HasPrefix(href, "/") {
+	if href == "" || len(href) > maxEntryName || strings.Contains(href, "://") || strings.HasPrefix(href, "/") {
 		return ""
 	}
 	p := path.Join(path.Dir(from), href)
-	if p == ".." || strings.HasPrefix(p, "../") {
+	if len(p) > maxEntryName || p == ".." || strings.HasPrefix(p, "../") {
 		return ""
 	}
 	return p
 }
 
-func checkEncryption(b *Book, mediaTypes map[string]string) error {
+func checkEncryption(ctx context.Context, b *Book, mediaTypes map[string]string) error {
 	if b.entries["META-INF/rights.xml"] != nil {
 		return fail(CopyProtected, "rights.xml")
 	}
@@ -269,26 +314,61 @@ func checkEncryption(b *Book, mediaTypes map[string]string) error {
 	if err != nil {
 		return err
 	}
-	root, err := parseXML(data)
+	root, err := parseXML(ctx, data)
 	if err != nil {
 		return err
 	}
-	for _, ed := range append(root.all("EncryptedData"), root.all("EncryptedKey")...) {
-		refs := ed.all("CipherReference")
-		if len(refs) == 0 {
-			return fail(CopyProtected, "encrypted data without a file")
+	font := func(uri string) bool {
+		name := resolve("x", uri)
+		mt := mediaTypes[name]
+		return slices.Contains(fontTypes, strings.ToLower(path.Ext(name))) &&
+			(mt == "" || strings.Contains(mt, "font") || strings.Contains(mt, "opentype") || mt == "application/octet-stream")
+	}
+	// One pass over the document, however it is nested.
+	var walk func(e *elem, inside bool) (refs int, err error)
+	walk = func(e *elem, inside bool) (int, error) {
+		encrypted := e.name == "EncryptedData" || e.name == "EncryptedKey"
+		if encrypted && inside && e.name == "EncryptedData" {
+			return 0, fail(CopyProtected, "nested encryption")
 		}
-		for _, ref := range refs {
-			name := resolve("x", ref.attrs["URI"])
-			mt := mediaTypes[name]
-			font := slices.Contains(fontTypes, strings.ToLower(path.Ext(name))) &&
-				(mt == "" || strings.Contains(mt, "font") || strings.Contains(mt, "opentype") || mt == "application/octet-stream")
-			if !font {
-				return fail(CopyProtected, "something other than a font is encrypted")
+		refs := 0
+		if e.name == "CipherReference" {
+			if !font(e.attrs["URI"]) {
+				return 0, fail(CopyProtected, "something other than a font is encrypted")
 			}
+			refs++
+		}
+		for _, k := range e.kids {
+			n, err := walk(k, inside || encrypted)
+			if err != nil {
+				return 0, err
+			}
+			refs += n
+		}
+		if encrypted && refs == 0 {
+			return 0, fail(CopyProtected, "encrypted data without a file")
+		}
+		return refs, nil
+	}
+	_, err = walk(root, false)
+	return err
+}
+
+// budgetReader refuses to read past a total until it is switched off.
+type budgetReader struct {
+	r          io.ReaderAt
+	left       int64
+	spent, off bool
+}
+
+func (b *budgetReader) ReadAt(p []byte, off int64) (int, error) {
+	if !b.off {
+		if b.left -= int64(len(p)); b.left < 0 {
+			b.spent = true
+			return 0, errors.New("directory too large")
 		}
 	}
-	return nil
+	return b.r.ReadAt(p, off)
 }
 
 // Check reads an archive of the given size and either returns the book or says
@@ -305,10 +385,17 @@ func Check(ctx context.Context, r io.ReaderAt, size int64) (*Book, error) {
 	if n > maxEntries+1000 {
 		return nil, fail(TooComplex, "too many entries")
 	}
-	z, err := zip.NewReader(r, size)
+	// Reading the directory is what allocates for every name and comment, so
+	// the bytes it may read are limited.
+	budget := &budgetReader{r: r, left: maxDirectory}
+	z, err := zip.NewReader(budget, size)
+	if budget.spent {
+		return nil, fail(TooComplex, "zip directory too large")
+	}
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
 		return nil, fail(NotEPUB, "damaged zip file")
 	}
+	budget.off = true
 	b := &Book{}
 	if b.entries, err = checkDirectory(z.File); err != nil {
 		return nil, err
@@ -319,7 +406,7 @@ func Check(ctx context.Context, r io.ReaderAt, size int64) (*Book, error) {
 	if err := unpack(ctx, b); err != nil {
 		return nil, err
 	}
-	if err := b.readPackage(); err != nil {
+	if err := b.readPackage(ctx); err != nil {
 		return nil, err
 	}
 	return b, nil

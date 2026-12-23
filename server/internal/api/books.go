@@ -104,6 +104,7 @@ type rollingReader struct {
 
 func (r rollingReader) Read(p []byte) (int, error) {
 	r.rc.SetReadDeadline(time.Now().Add(idle))
+	r.rc.SetWriteDeadline(time.Now().Add(idle))
 	return r.r.Read(p)
 }
 
@@ -249,6 +250,15 @@ type download struct {
 	rc      *http.ResponseController
 	mu      sync.Mutex
 	stopped bool
+	// finished is set before the handler returns, after which the connection
+	// must not be touched.
+	finished bool
+}
+
+func (d *download) finish() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.finished = true
 }
 
 func (d *download) Write(b []byte) (int, error) {
@@ -266,7 +276,9 @@ func (d *download) stop() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.stopped = true
-	d.rc.SetWriteDeadline(time.Now())
+	if !d.finished {
+		d.rc.SetWriteDeadline(time.Now())
+	}
 }
 
 // bookFile serves the original bytes, always as a download (S-21).
@@ -285,6 +297,7 @@ func (s *Server) bookFile(w http.ResponseWriter, r *http.Request, p principal) e
 		// cancels the context.
 		defer done()
 		defer context.AfterFunc(ctx, d.stop)()
+		defer d.finish()
 	}
 	name := path.Base(b.Path)
 	w.Header().Set("Content-Type", "application/epub+zip")
