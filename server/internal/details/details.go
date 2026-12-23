@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"image"
 	"log/slog"
 	"strings"
 	"sync"
@@ -92,6 +93,21 @@ func (f *Finder) one(ctx context.Context, b library.Book) {
 			slog.Error("finding details crashed for one book")
 		}
 	}()
+	// Written down before anything is decoded: if this book stops the server,
+	// the next start gives it a drawn cover and moves on.
+	before, err := f.lib.BeginDetails(ctx, b.ID)
+	if err != nil {
+		slog.Error("starting on a book failed", "error", plain.Cause(err))
+		return
+	}
+	if before > 0 {
+		f.pictures.Lock()
+		defer f.pictures.Unlock()
+		if err := f.draw(ctx, b); err != nil {
+			slog.Error("making a cover failed", "error", plain.Cause(err))
+		}
+		return
+	}
 	var found *meta.Result
 	if f.client != nil {
 		var err error
@@ -113,37 +129,44 @@ func (f *Finder) one(ctx context.Context, b library.Book) {
 }
 
 // cover picks the book's own picture if it is large enough, else the found
-// one, else the small own one, else draws one.
+// one, else the small own one, else draws one. Only one is ever decoded at a
+// time.
 func (f *Finder) cover(ctx context.Context, b library.Book, found *meta.Result) error {
 	own, err := f.lib.EmbeddedCover(ctx, b.ID)
 	if err != nil {
 		return err
 	}
-	var remote []byte
-	f.pictures.Lock()
-	img, ownErr := covers.Decode(own)
-	f.pictures.Unlock()
-	big := ownErr == nil && img.Bounds().Dy() >= ownCoverHeight
-	if !big && found != nil && found.HasCover() {
-		remote, _ = f.client.Cover(ctx, *found)
+	choices := [][]byte{own}
+	if covers.Height(own) < ownCoverHeight && found != nil && found.HasCover() {
+		if remote, err := f.client.Cover(ctx, *found); err == nil {
+			choices = [][]byte{remote, own}
+		}
 	}
 	f.pictures.Lock()
 	defer f.pictures.Unlock()
-	if !big && remote != nil {
-		if r, err := covers.Decode(remote); err == nil {
-			img, ownErr = r, nil
+	for _, data := range choices {
+		if img, err := covers.Decode(data); err == nil {
+			return f.store(ctx, b.ID, img)
 		}
 	}
-	if ownErr != nil {
-		if img, err = covers.Draw(b.Title, strings.Join(b.Authors, ", ")); err != nil {
-			return err
-		}
+	return f.draw(ctx, b)
+}
+
+// draw makes a cover without reading any picture.
+func (f *Finder) draw(ctx context.Context, b library.Book) error {
+	img, err := covers.Draw(b.Title, strings.Join(b.Authors, ", "))
+	if err != nil {
+		return err
 	}
+	return f.store(ctx, b.ID, img)
+}
+
+func (f *Finder) store(ctx context.Context, id string, img image.Image) error {
 	variants, err := covers.All(img)
 	if err != nil {
 		return err
 	}
-	return f.lib.SetCover(ctx, b.ID, variants, false)
+	return f.lib.SetCover(ctx, id, variants, false)
 }
 
 // SetCover stores a picture the owner sent.

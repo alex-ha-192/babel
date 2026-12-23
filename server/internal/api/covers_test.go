@@ -56,3 +56,19 @@ func TestCovers(t *testing.T) {
 		t.Error("unknown match")
 	}
 }
+
+// A book that was being worked on when the server stopped is not decoded again.
+func TestCrashedBookGetsDrawnCover(t *testing.T) {
+	f := newFixture(t)
+	s := f.setup()
+	id := f.upload(s, makeBook(t, "T", "A", 0)).body["id"].(string)
+	ctx := context.Background()
+	if n, err := f.lib.BeginDetails(ctx, id); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	f.find.Drain(ctx)
+	book := f.do(call{method: "GET", path: "/books/" + id, cookie: s}).body
+	if book["state"] != "ready" || book["cover_version"].(float64) != 1 {
+		t.Fatal(book)
+	}
+}

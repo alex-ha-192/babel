@@ -77,4 +77,6 @@ CREATE TABLE changes (
 `, `
 -- A cover the owner chose is never replaced.
 ALTER TABLE books ADD COLUMN cover_own INTEGER NOT NULL DEFAULT 0;
+-- How often details were started, so a book that crashed us isn't retried.
+ALTER TABLE books ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
 `}

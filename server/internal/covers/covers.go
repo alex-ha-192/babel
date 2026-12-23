@@ -26,6 +26,9 @@ const (
 	MaxBytes  = 20 << 20
 	MaxPixels = 50_000_000
 	quality   = 85
+	// maxDecode bounds the memory one picture may take to decode. Pixels alone
+	// don't: some formats need 20 bytes for each.
+	maxDecode = 150 << 20
 )
 
 // ErrBadImage means the bytes are not a picture we accept.
@@ -45,13 +48,96 @@ var Variants = map[string]Variant{
 	"large":       {640, 960, false},
 }
 
-// Decode reads a JPEG, PNG, GIF or WebP after checking its size.
+// jpegCost walks the segments before the frame header. It is stricter than the
+// decoder, so it can't read a different header than the decoder does.
+func jpegCost(data []byte) (int64, bool) {
+	for i := 2; i+4 <= len(data); {
+		if data[i] != 0xff {
+			return 0, false
+		}
+		m := data[i+1]
+		if m == 0xff { // fill byte
+			i++
+			continue
+		}
+		if m < 0xc0 || (m >= 0xd0 && m <= 0xda) {
+			return 0, false
+		}
+		n := int(data[i+2])<<8 | int(data[i+3])
+		if n < 2 || i+2+n > len(data) {
+			return 0, false
+		}
+		seg := data[i+4 : i+2+n]
+		i += 2 + n
+		if m > 0xcf || m == 0xc4 || m == 0xc8 || m == 0xcc {
+			continue
+		}
+		if len(seg) < 6 {
+			return 0, false
+		}
+		h, w, comps := int64(seg[1])<<8|int64(seg[2]), int64(seg[3])<<8|int64(seg[4]), int(seg[5])
+		if comps < 1 || comps > 4 || len(seg) < 6+3*comps {
+			return 0, false
+		}
+		var maxH, maxV, blocks int64 = 1, 1, 0
+		for c := range comps {
+			hv := seg[7+3*c]
+			maxH, maxV = max(maxH, int64(hv>>4)), max(maxV, int64(hv&15))
+			blocks += int64(hv>>4) * int64(hv&15)
+		}
+		// Sizes are rounded up to whole blocks of the largest sampling.
+		w, h = w+8*maxH, h+8*maxV
+		samples := w * h * blocks / (maxH * maxV)
+		cost := samples
+		if m == 0xc2 { // progressive: every coefficient is kept as 4 bytes
+			cost += 4 * samples
+		}
+		if comps == 4 { // converted to a second image
+			cost += 4 * w * h
+		}
+		return cost, true
+	}
+	return 0, false
+}
+
+// decodeCost estimates, from the header, the bytes a picture needs to decode.
+func decodeCost(data []byte, format string, cfg image.Config) (int64, bool) {
+	pixels := int64(cfg.Width) * int64(cfg.Height)
+	switch format {
+	case "jpeg":
+		return jpegCost(data)
+	case "png":
+		if len(data) < 29 {
+			return 0, false
+		}
+		depth, colour, interlaced := data[24], data[25], data[28] != 0
+		channels := map[byte]int64{0: 1, 2: 4, 3: 1, 4: 4, 6: 4}[colour]
+		cost := pixels * channels
+		if depth == 16 {
+			cost *= 2
+		}
+		if interlaced { // each pass is decoded into an image of its own
+			cost *= 2
+		}
+		return cost, channels != 0
+	case "gif":
+		return pixels, true
+	case "webp":
+		return 8 * pixels, true
+	}
+	return 0, false
+}
+
+// Decode reads a JPEG, PNG, GIF or WebP after checking what it would take.
 func Decode(data []byte) (image.Image, error) {
 	if len(data) > MaxBytes {
 		return nil, ErrBadImage
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width < 1 || cfg.Height < 1 || int64(cfg.Width)*int64(cfg.Height) > MaxPixels {
+		return nil, ErrBadImage
+	}
+	if cost, ok := decodeCost(data, format, cfg); !ok || cost > maxDecode {
 		return nil, ErrBadImage
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
@@ -76,6 +162,15 @@ func Fit(src image.Image, w, h int, grey bool) ([]byte, error) {
 	var out bytes.Buffer
 	err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: quality})
 	return out.Bytes(), err
+}
+
+// Height returns a picture's height without decoding it, or 0.
+func Height(data []byte) int {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return 0
+	}
+	return cfg.Height
 }
 
 // All makes every variant. Large comes first and the others are made from it,

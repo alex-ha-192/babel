@@ -104,6 +104,14 @@ func (l *Library) Apply(ctx context.Context, id string, f Found, fill bool) erro
 		b.Title, string(authors), sortTitle(b.Title), null(b.Year), null(b.Language), null(b.Description), null(b.ISBN), edited, id)
 }
 
+// BeginDetails records that work on a book is starting, and returns how often
+// it had been started before.
+func (l *Library) BeginDetails(ctx context.Context, id string) (int, error) {
+	var n int
+	err := l.db.W.QueryRowContext(ctx, "UPDATE books SET attempts = attempts + 1 WHERE id = ? RETURNING attempts - 1", id).Scan(&n)
+	return n, err
+}
+
 // MarkReady ends the lookup, whether or not anything was found.
 func (l *Library) MarkReady(ctx context.Context, id string) error {
 	return l.change(ctx, id, "UPDATE books SET state = ? WHERE id = ?", Ready, id)
