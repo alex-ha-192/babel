@@ -386,6 +386,12 @@ class ReaderDeviceTest {
         open(epub(chapter(text))) { scenario ->
             assertEquals("\"object\"", evaluate(scenario, "typeof readium"))
             SystemClock.sleep(2_000)
+            // A key goes to whichever window has focus, so make sure that is the reader before blaming it.
+            waitFor("the reader to have focus") {
+                var focused = false
+                scenario.onActivity { focused = it.hasWindowFocus() }
+                focused
+            }
             val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
             val before = evaluate(scenario, "window.scrollX")
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_VOLUME_DOWN)
@@ -396,15 +402,6 @@ class ReaderDeviceTest {
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_VOLUME_UP)
             runCatching { waitFor("the previous page") { evaluate(scenario, "window.scrollX") == before } }
                 .onFailure { throw AssertionError("no previous page (next=$next). ${pagingState(scenario, before)}", it) }
-            // TEMPORARY: many turns, to catch the intermittent failure.
-            repeat(12) { round ->
-                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_VOLUME_DOWN)
-                runCatching { waitFor("the next page") { evaluate(scenario, "window.scrollX") == next } }
-                    .onFailure { throw AssertionError("round $round: no next page. ${pagingState(scenario, before)}", it) }
-                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_VOLUME_UP)
-                runCatching { waitFor("the previous page") { evaluate(scenario, "window.scrollX") == before } }
-                    .onFailure { throw AssertionError("round $round: no previous page. ${pagingState(scenario, next)}", it) }
-            }
             assertEquals(volume, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
             assertTrue(connections.get() == 0)
         }
