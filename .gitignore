@@ -9,3 +9,4 @@ secrets/
 .env
 /server/babel
 testdata/fuzz-crashers/
+dev-data/
