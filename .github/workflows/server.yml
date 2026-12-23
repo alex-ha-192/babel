@@ -1,8 +1,12 @@
 name: server
 on:
-  push:
-    branches: [main]
   pull_request:
+    paths: [server/**, testdata/**, scripts/**, deploy/**, .github/workflows/server.yml]
+  workflow_dispatch:
+# A newer push makes the running one pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

@@ -382,6 +382,38 @@ class ReaderDeviceTest {
     }
 
     @Test
+    fun aBookmarkShowsOnItsPageAndCanBeTakenOff() {
+        val text = "<p>" + "All work and no play makes a long chapter. ".repeat(2_000) + "</p>"
+        open(epub(chapter(text))) { scenario ->
+            fun <T> reader(read: (ReaderActivity) -> T): T {
+                var value: T? = null
+                scenario.onActivity { value = read(it) }
+                @Suppress("UNCHECKED_CAST")
+                return value as T
+            }
+            val mark = "This page is bookmarked"
+            // Nothing sits over the page while reading.
+            assertFalse(reader { it.state.chrome })
+            assertFalse(onScreen("Text settings"))
+            waitFor("the page to be known") { reader { it.state.page != null } }
+
+            scenario.onActivity { it.bookmark() }
+            waitFor("the ribbon") { onScreen(mark) }
+            scenario.onActivity { it.turnForward() }
+            waitFor("the next page, unmarked") { !onScreen(mark) }
+            scenario.onActivity { it.turnBack() }
+            waitFor("the ribbon again") { onScreen(mark) }
+
+            scenario.onActivity { it.show(Panel.Marks) }
+            waitFor("the list of bookmarks") { onScreen("Bookmarks (1)") }
+            scenario.onActivity { it.show(Panel.None) }
+
+            scenario.onActivity { it.bookmark() }
+            waitFor("the ribbon to go") { !onScreen(mark) && reader { it.state.bookmarksHere.isEmpty() } }
+        }
+    }
+
+    @Test
     fun volumeKeysTurnThePageAndLeaveTheVolumeAlone() {
         val audio = context.getSystemService(AudioManager::class.java)
         val text = "<p>" + "All work and no play makes a long chapter. ".repeat(2_000) + "</p>"
