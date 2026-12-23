@@ -1,0 +1,76 @@
+-- The controller's loop guards, without a network.
+local t = require("harness")
+local records = require("babel/records")
+local store = require("babel/store")
+local sync = require("babel/sync")
+
+local ID = "00000001-0000-4000-8000-000000000001"
+
+local function open()
+    os.remove(t.work .. "/app.sqlite3")
+    return store.open(t.work .. "/app.sqlite3")
+end
+
+t.test("K-7 file names are built from letters, digits, space, dash and underscore", function()
+    for _, title in ipairs({ "../../etc/passwd", "$(reboot) `x`", '"; rm -rf /', "a\nb\0c", string.rep("x", 5000),
+                             string.rep("\230\150\135", 5000), "", "...", "\240\159\152\128" }) do
+        local name = records.file_name(ID, title)
+        assert(name:match("^00000001%-.+%.epub$"), name)
+        assert(not name:find('[/\\%.$`"\'%z\n;|&<>*?:]', 10) or name:find("%.", 10) == #name - 4, name)
+        assert(#name <= 200, "too long: " .. #name)
+    end
+    t.eq(records.file_name(ID, "Dracula!"), "00000001-Dracula.epub")
+end)
+
+t.test("K-9 server text cannot style or reorder itself", function()
+    t.eq(records.text("\239\191\177bold\226\128\174 evil\1", 100), "bold evil")
+    t.eq(records.text(42, 100), nil)
+    t.eq(records.text("abcdef", 3), "abc")
+end)
+
+t.test("records with bad ids, hashes or sizes are dropped", function()
+    t.eq(records.book({ id = "../x" }), nil)
+    t.eq(records.book({ id = ID, file = { sha256 = "zz", size = 1 } }), nil)
+    t.eq(records.book({ id = ID, file = { sha256 = string.rep("a", 64), size = 1e12 } }), nil)
+    t.eq(records.locator({ file_sha256 = string.rep("a", 64), xpointer = '/body"]]os.exit()' }).xpointer, nil)
+end)
+
+t.test("a change refused because sync is off is kept under a new id", function()
+    local s = open()
+    sync.queue_status(s, ID, "finished")
+    local first = s:queued(10)[1].op_id
+    sync.apply(s, { results = { { op_id = first, outcome = "rejected", reason = "sync_disabled" } } })
+    t.eq(s:queue_count(), 1)
+    local second = s:queued(10)[1]
+    assert(second.op_id ~= first)
+    assert(second.op:find(second.op_id, 1, true))
+    sync.commit(s, "c1", { koreader_sync = false })
+    t.eq(#sync.pending_ops(s), 0)
+    s:close()
+end)
+
+t.test("search treats % and _ as letters and SQL as text", function()
+    local s = open()
+    s:put_book(records.book({ id = ID, title = "100% _sure'; DROP TABLE books;--",
+        file = { sha256 = string.rep("a", 64), size = 1 } }))
+    t.eq(s:count_books("100%"), 1)
+    t.eq(s:count_books("_sure'; drop"), 1)
+    t.eq(s:count_books("1000"), 0)
+    t.eq(s:count_books("%%"), 0)
+    s:close()
+end)
+
+t.test("a changed file on the server is wanted again", function()
+    local s = open()
+    local book = records.book({ id = ID, title = "x", file = { sha256 = string.rep("a", 64), size = 1 } })
+    s:put_book(book)
+    t.eq(s:stale(), nil)
+    s:set_local(ID, "x.epub", book.sha256)
+    t.eq(s:stale(), nil)
+    book.sha256 = string.rep("b", 64)
+    s:put_book(book)
+    t.eq(s:stale().id, ID)
+    s:set_failed(ID)
+    t.eq(s:stale(), nil)
+    s:close()
+end)

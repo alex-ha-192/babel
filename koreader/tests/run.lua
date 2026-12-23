@@ -5,7 +5,7 @@ package.path = tests_dir .. "/?.lua;" .. tests_dir .. "/../babel.koplugin/?.lua;
 local t = require("harness")
 t.setup(work)
 for _, name in ipairs({ "address_test", "json_test", "tls_test", "api_test", "download_test",
-                        "secret_test", "worker_test" }) do
+                        "secret_test", "worker_test", "app_test" }) do
     require(name)
 end
 os.exit(t.report() and 0 or 1)

@@ -3,7 +3,8 @@
 --
 -- env: ui (UIManager), online() -> connected to a network, data_dir,
 --      books_dir, secret_dir, proxy() -> proxy, or nil, or false when the
---      setting is unusable, device_name
+--      setting is unusable, device_name, wake() to bring Wi-Fi up the way
+--      KOReader is set to, when_online(fn)
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 local address = require("babel/address")
@@ -125,6 +126,7 @@ end
 
 function App:start_sync(cfg)
     self.want_sync = false
+    local waiting = self.store:queue_count()
     local ops = sync.pending_ops(self.store)
     local job = jobs.sync(cfg, { cursor = self.store:get("cursor"), ops = ops })
     return self.worker:run(job, function(message)
@@ -135,12 +137,13 @@ function App:start_sync(cfg)
             self:changed("synced")
         end
     end, function(value, code)
-        self.store:rollback()
         if value then
             self.failures, self.last_error = 0, nil
             self:changed("sync_done")
             -- More than one request's worth was waiting.
-            if #ops > 0 and sync.koreader_sync(self.store) and self.store:queue_count() > 0 then
+            -- Only while the queue shrinks, so a silent server cannot loop us.
+            local left = self.store:queue_count()
+            if #ops > 0 and sync.koreader_sync(self.store) and left > 0 and left < waiting then
                 self.want_sync = true
             end
         else
@@ -149,6 +152,10 @@ function App:start_sync(cfg)
         self:pump()
     end)
 end
+
+-- Failures of the connection or the Kobo, not of one book.
+local ENDS_JOB = { network = true, tls = true, timeout = true, no_space = true, cannot_write = true,
+                   unauthorized = true }
 
 local function download_item(self, book)
     local name = book.local_name or records.file_name(book.id, book.title)
@@ -167,10 +174,7 @@ function App:start_download(cfg, book, from_sync_all)
             if from_sync_all then self.batch_done = (self.batch_done or 0) + 1 end
         elseif message.failed then
             -- A file the server cannot deliver intact is not asked for again and again.
-            if message.code == "wrong_hash" or message.code == "wrong_size" or message.code == "not_found"
-                or message.code == "too_large" then
-                self.store:set_failed(message.failed)
-            end
+            if not ENDS_JOB[message.code] then self.store:set_failed(message.failed) end
         end
     end, function(value, code)
         self.current_download = nil
@@ -208,6 +212,10 @@ function App:pump()
         return self:pump()
     end
     if #self.covers > 0 then return self:start_covers(cfg) end
+    if not self.out_of_space and self.last_error == nil then
+        local changed_book = self.store:stale()
+        if changed_book then return self:start_download(cfg, changed_book, false) end
+    end
     if self:sync_all() and not self.out_of_space and self.last_error == nil then
         local book = self.store:wanted(1)[1]
         if book then return self:start_download(cfg, book, true) end
@@ -296,6 +304,17 @@ function App:sync_all_progress()
     return done + 1, done + left, left
 end
 
+-- Reading ------------------------------------------------------------------
+
+function App:mark_finished(id)
+    local reading = self.store:reading(id).state or { book_id = id }
+    reading.status = "finished"
+    self.store:put_reading(reading)
+    sync.queue_status(self.store, id, "finished")
+    self:request_sync()
+    self:changed("reading", id)
+end
+
 -- Connecting ---------------------------------------------------------------
 
 -- on_done(true) or on_done(false, code). The secret is not kept anywhere.
@@ -362,7 +381,6 @@ end
 
 function App:stop()
     self.worker:stop()
-    self.store:rollback()
     self.current_download, self.connecting = nil, false
     if self.retry_task then
         self.env.ui:unschedule(self.retry_task)

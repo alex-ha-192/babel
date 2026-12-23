@@ -87,16 +87,16 @@ def main():
     args = [a for a in sys.argv[1:] if a != "--check"]
     if not koreader or len(args) != 1:
         sys.exit(__doc__)
-    before = {p.name: p.read_bytes() for p in (HERE / "books").glob("*.epub")}
-    for make in (generate.inline, generate.blocks, generate.scripts, generate.kepub,
-                 generate.spine, generate.single, generate.long):
-        make()
+    if "--check" not in sys.argv:
+        # A check reads the books as committed: compression differs between zlib versions.
+        for make in (generate.inline, generate.blocks, generate.scripts, generate.kepub,
+                     generate.spine, generate.single, generate.long):
+            make()
     data, total = build(koreader)
     target = HERE / "cases" / (args[0] + ".json")
     text = json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
     if "--check" in sys.argv:
-        changed = [n for n, b in before.items() if (HERE / "books" / n).read_bytes() != b]
-        if changed or not target.exists() or target.read_text(encoding="utf-8") != text:
+        if not target.exists() or target.read_text(encoding="utf-8") != text:
             sys.exit(f"the cases differ from {target.name}")
     else:
         target.parent.mkdir(exist_ok=True)

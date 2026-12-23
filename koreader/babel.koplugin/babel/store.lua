@@ -97,6 +97,18 @@ function Store:rollback()
     if self.in_transaction then self.conn:exec("ROLLBACK"); self.in_transaction = false end
 end
 
+-- Runs fn as one write. Writes on a Kobo are slow to make durable one by one.
+function Store:transaction(fn)
+    if self.in_transaction then return fn() end
+    self:begin()
+    local ok, err = pcall(fn)
+    if not ok then
+        self:rollback()
+        error(err, 0)
+    end
+    self:commit()
+end
+
 function Store:get(key)
     return self:value("SELECT value FROM kv WHERE key = ?", key)
 end
@@ -168,6 +180,12 @@ end
 
 local WANTED = [[ FROM books WHERE deleted = 0 AND (local_sha256 IS NULL OR local_sha256 != sha256)
     AND (failed_sha256 IS NULL OR failed_sha256 != sha256)]]
+
+-- Books already here whose file has since changed on the server.
+function Store:stale()
+    return self:rows("SELECT " .. table.concat(BOOK, ", ") .. WANTED
+        .. " AND local_name IS NOT NULL ORDER BY added_at DESC, id LIMIT 1", BOOK)[1]
+end
 
 -- Sync all: newest first.
 function Store:wanted(limit)
@@ -286,11 +304,14 @@ function Store:delete_mark(id)
     self:run("DELETE FROM marks WHERE id = ?", id)
 end
 
--- Another server, or a fresh start: forget what the old one told us.
+-- Another server, or a fresh start: forget what the old one told us. KOReader's
+-- own Wi-Fi settings, remembered so they can be put back, are kept.
 function Store:wipe()
+    local old_wifi = self:get("old_wifi")
     for _, t in ipairs({ "kv", "books", "reading", "queue", "remote", "marks" }) do
         self.conn:exec("DELETE FROM " .. t)
     end
+    self:set("old_wifi", old_wifi)
 end
 
 return store

@@ -20,6 +20,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
+import fake_babel
+
 warnings.filterwarnings("ignore", category=DeprecationWarning)  # TLS 1.1 on purpose
 
 DIR = sys.argv[1]
@@ -168,7 +170,7 @@ def respond(conn, path, number):
     return True
 
 
-def serve_http(label, conn):
+def serve_http(label, conn, app=None):
     buffered, number = b"", 0
     while True:
         while b"\r\n\r\n" not in buffered:
@@ -189,10 +191,18 @@ def serve_http(label, conn):
                 return
             log(label, data)
             buffered += data
-        buffered = buffered[length:]
+        body, buffered = buffered[:length], buffered[length:]
         number += 1
-        path = head.split(b" ")[1].decode()
-        if not respond(conn, path.removeprefix("/api/v1"), number):
+        method, path = head.split(b" ")[:2]
+        path = path.decode().removeprefix("/api/v1")
+        if app:
+            headers = {}
+            for line in head.decode().split("\r\n")[1:]:
+                key, _, value = line.partition(":")
+                headers[key.lower()] = value.strip()
+            app.handle(method.decode(), path, headers, body,
+                       lambda status, data, extra: reply(conn, status, data, extra))
+        elif not respond(conn, path, number):
             return
 
 
@@ -220,7 +230,7 @@ def listen(handler):
     return sock.getsockname()[1]
 
 
-def tls_server(label, certfile, keyfile, old=False):
+def tls_server(label, certfile, keyfile, old=False, app=None):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certfile, keyfile)
     if old:
@@ -231,7 +241,7 @@ def tls_server(label, certfile, keyfile, old=False):
     def handler(raw):
         with context.wrap_socket(raw, server_side=True) as conn:
             log(label + ".handshake", b".")
-            serve_http(label, conn)
+            serve_http(label, conn, app)
 
     return listen(handler)
 
@@ -301,6 +311,7 @@ PORTS["cnonly"] = tls_server("cnonly", *make_leaf("cnonly", ca, san=()))
 PORTS["wildcard"] = tls_server("wildcard", *make_leaf("wildcard", ca, san=("*.localhost",)))
 PORTS["wrongca"] = tls_server("wrongca", *make_leaf("wrongca", make_ca("Other CA")))
 PORTS["tls11"] = tls_server("tls11", *make_leaf("tls11", ca), old=True)
+PORTS["babel"] = tls_server("babel", *make_leaf("babel", ca), app=fake_babel.Babel(DIR))
 PORTS["silent"] = listen(silent)
 PORTS["proxy"] = proxy("good")
 PORTS["proxy_refuse"] = proxy("refuse")

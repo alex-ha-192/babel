@@ -57,43 +57,46 @@ function sync.chunks(response)
     return chunks
 end
 
--- Applies one chunk inside the open transaction.
+-- Applies one chunk. Each is written at once, so nothing the reader does in the
+-- meantime shares a transaction with it; applying a chunk twice does no harm,
+-- and the cursor moves only when the whole reply is in.
 function sync.apply(store, chunk)
-    store:begin()
-    for _, result in ipairs(chunk.results or {}) do
-        local op_id = records.uuid(result.op_id)
-        if op_id then
-            if result.outcome == "rejected" and result.reason == "sync_disabled" then
-                -- Kept for when the switch is back on, under a new id.
-                store:renumber(op_id, ids.uuid())
-            else
-                store:unqueue(op_id)
+    store:transaction(function()
+        for _, result in ipairs(chunk.results or {}) do
+            local op_id = records.uuid(result.op_id)
+            if op_id then
+                if result.outcome == "rejected" and result.reason == "sync_disabled" then
+                    -- Kept for when the switch is back on, under a new id.
+                    store:renumber(op_id, ids.uuid())
+                else
+                    store:unqueue(op_id)
+                end
             end
         end
-    end
-    for _, item in ipairs(chunk.books or {}) do
-        local book = records.book(item)
-        if book then store:put_book(book) end
-    end
-    for _, item in ipairs(chunk.reading or {}) do
-        local reading = records.reading(item)
-        if reading then store:put_reading(reading) end
-    end
-    for _, item in ipairs(chunk.highlights or {}) do
-        local highlight = records.highlight(item)
-        if highlight then store:put_remote(highlight) end
-    end
+        for _, item in ipairs(chunk.books or {}) do
+            local book = records.book(item)
+            if book then store:put_book(book) end
+        end
+        for _, item in ipairs(chunk.reading or {}) do
+            local reading = records.reading(item)
+            if reading then store:put_reading(reading) end
+        end
+        for _, item in ipairs(chunk.highlights or {}) do
+            local highlight = records.highlight(item)
+            if highlight then store:put_remote(highlight) end
+        end
+    end)
 end
 
--- Saves the cursor with the data it covers.
+-- Saves the cursor once the data it covers is in.
 function sync.commit(store, cursor, settings)
-    store:begin()
-    if type(cursor) == "string" and #cursor <= 128 then store:set("cursor", cursor) end
-    if type(settings) == "table" and settings.koreader_sync ~= nil then
-        store:set("koreader_sync", settings.koreader_sync == false and "0" or "1")
-    end
-    store:set("synced_at", ids.now())
-    store:commit()
+    store:transaction(function()
+        if type(cursor) == "string" and #cursor <= 128 then store:set("cursor", cursor) end
+        if type(settings) == "table" and settings.koreader_sync ~= nil then
+            store:set("koreader_sync", settings.koreader_sync == false and "0" or "1")
+        end
+        store:set("synced_at", ids.now())
+    end)
 end
 
 -- Queueing -----------------------------------------------------------------
