@@ -86,3 +86,14 @@ func Cause(err error) string {
 	}
 	return err.Error()
 }
+
+// Quote cleans text quoted from a book. It keeps spaces and doesn't normalise,
+// because the devices compare it with the book itself.
+func Quote(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && hidden(r) {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+}
