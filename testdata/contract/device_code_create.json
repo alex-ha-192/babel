@@ -1,0 +1,15 @@
+{
+  "name": "device_code_create",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/device-codes",
+    "auth": "web"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "code": "ABCDE-FGHJK",
+      "expires_at": "2027-01-05T09:10:00.000Z"
+    }
+  }
+}

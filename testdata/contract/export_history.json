@@ -1,0 +1,17 @@
+{
+  "name": "export_history",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/export/history",
+    "auth": "device"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "format": "babel-history",
+      "version": 1,
+      "entries": []
+    },
+    "content_type": "application/json"
+  }
+}

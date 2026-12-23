@@ -1,0 +1,41 @@
+name: server
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Format, vet, module checksums
+        run: |
+          test -z "$(gofmt -l .)"
+          go mod verify
+          go mod tidy -diff
+          go vet ./...
+      - name: Test
+        run: go test -race ./...
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: Hostile books match their generator
+        run: |
+          go run ./cmd/genhostile ../testdata/hostile
+          git diff --exit-code -- ../testdata/hostile
+          test -z "$(git status --porcelain -- ../testdata/hostile)"
+      - name: Fuzz
+        run: ../scripts/fuzz.sh 60s

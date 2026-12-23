@@ -1,0 +1,11 @@
+data/
+books/
+secrets/
+*.db
+*.db-wal
+*.db-shm
+*.jks
+*.keystore
+.env
+/server/babel
+testdata/fuzz-crashers/

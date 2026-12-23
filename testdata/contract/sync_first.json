@@ -1,0 +1,160 @@
+{
+  "name": "sync_first",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/sync",
+    "auth": "device",
+    "body": {
+      "cursor": null,
+      "client_now": "2027-01-05T10:00:00.000Z",
+      "ops": []
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "cursor": "c2",
+      "more": false,
+      "server_now": "2027-01-05T10:00:00.000Z",
+      "results": [],
+      "settings": {
+        "opds": false,
+        "koreader_sync": true
+      },
+      "books": [
+        {
+          "id": "00000001-0000-4000-8000-000000000001",
+          "deleted": false,
+          "state": "ready",
+          "title": "The Time Machine",
+          "authors": [
+            "H. G. Wells"
+          ],
+          "sort_title": "time machine",
+          "year": 1895,
+          "language": "en",
+          "description": "A man travels far into the future.",
+          "isbn": null,
+          "added_at": "2027-01-05T09:00:00.000Z",
+          "cover_version": 1,
+          "file": {
+            "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "size": 183204,
+            "format": "epub"
+          }
+        },
+        {
+          "id": "00000002-0000-4000-8000-000000000002",
+          "deleted": false,
+          "state": "finding_details",
+          "title": "Unmatched upload",
+          "authors": [],
+          "sort_title": "unmatched upload",
+          "year": null,
+          "language": null,
+          "description": null,
+          "isbn": null,
+          "added_at": "2027-01-05T09:00:00.000Z",
+          "cover_version": 0,
+          "file": {
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size": 5120,
+            "format": "kepub"
+          }
+        },
+        {
+          "id": "00000003-0000-4000-8000-000000000003",
+          "deleted": true
+        }
+      ],
+      "reading": [
+        {
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "status": "reading",
+          "status_at": "2027-01-05T09:00:00.000Z",
+          "read_at": "2027-01-05T09:45:00.000Z",
+          "device_id": "000000d1-0000-4000-8000-0000000000d1",
+          "locator": {
+            "file_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "spine_index": 2,
+            "href": "OEBPS/ch03.xhtml",
+            "progression": 0.25,
+            "total_progression": 0.31,
+            "text": {
+              "before": "said the ",
+              "exact": "Time Traveller",
+              "after": ", smiling"
+            },
+            "xpointer": "/body/DocFragment[3]/body/p[4]/text().9",
+            "xpointer_end": "/body/DocFragment[3]/body/p[4]/text().23",
+            "precision": "exact"
+          }
+        }
+      ],
+      "highlights": [
+        {
+          "id": "000000a1-0000-4000-8000-0000000000a1",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "deleted": false,
+          "updated_at": "2027-01-05T09:30:00.000Z",
+          "highlight": {
+            "id": "000000a1-0000-4000-8000-0000000000a1",
+            "kind": "highlight",
+            "created_at": "2027-01-05T09:30:00.000Z",
+            "locator": {
+              "file_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+              "spine_index": 2,
+              "href": "OEBPS/ch03.xhtml",
+              "progression": 0.25,
+              "total_progression": 0.31,
+              "text": {
+                "before": "said the ",
+                "exact": "Time Traveller",
+                "after": ", smiling"
+              },
+              "xpointer": "/body/DocFragment[3]/body/p[4]/text().9",
+              "xpointer_end": "/body/DocFragment[3]/body/p[4]/text().23",
+              "precision": "exact"
+            },
+            "color": "yellow",
+            "style": "highlight",
+            "note": null
+          }
+        },
+        {
+          "id": "000000a2-0000-4000-8000-0000000000a2",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "deleted": false,
+          "updated_at": "2027-01-05T09:31:00.000Z",
+          "highlight": {
+            "id": "000000a2-0000-4000-8000-0000000000a2",
+            "kind": "bookmark",
+            "created_at": "2027-01-05T09:31:00.000Z",
+            "locator": {
+              "file_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+              "spine_index": 2,
+              "href": "OEBPS/ch03.xhtml",
+              "progression": 0.25,
+              "total_progression": 0.31,
+              "text": {
+                "exact": ""
+              },
+              "xpointer": "/body/DocFragment[3]/body/p[4]/text().9",
+              "xpointer_end": "/body/DocFragment[3]/body/p[4]/text().23",
+              "precision": "exact"
+            },
+            "color": "yellow",
+            "style": "highlight",
+            "note": null
+          }
+        },
+        {
+          "id": "000000a3-0000-4000-8000-0000000000a3",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "deleted": true,
+          "updated_at": "2027-01-05T09:32:00.000Z"
+        }
+      ]
+    }
+  }
+}

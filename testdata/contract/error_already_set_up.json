@@ -1,0 +1,22 @@
+{
+  "name": "error_already_set_up",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/setup",
+    "auth": "none",
+    "body": {
+      "setup_code": "ABCDE-FGHJK",
+      "username": "owner",
+      "password": "correct horse battery"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "already_set_up",
+        "message": "already set up"
+      }
+    }
+  }
+}

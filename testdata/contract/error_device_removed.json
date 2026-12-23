@@ -1,0 +1,22 @@
+{
+  "name": "error_device_removed",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/sync",
+    "auth": "device",
+    "body": {
+      "cursor": null,
+      "client_now": "2027-01-05T10:00:00.000Z",
+      "ops": []
+    }
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": "device_removed",
+        "message": "device removed"
+      }
+    }
+  }
+}

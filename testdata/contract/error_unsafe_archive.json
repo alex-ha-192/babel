@@ -1,0 +1,17 @@
+{
+  "name": "error_unsafe_archive",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/books?name=a.epub",
+    "auth": "web"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "unsafe_archive",
+        "message": "unsafe archive"
+      }
+    }
+  }
+}

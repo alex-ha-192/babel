@@ -1,0 +1,17 @@
+{
+  "name": "error_internal",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/books",
+    "auth": "web"
+  },
+  "response": {
+    "status": 500,
+    "body": {
+      "error": {
+        "code": "internal",
+        "message": "internal"
+      }
+    }
+  }
+}

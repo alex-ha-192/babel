@@ -1,0 +1,25 @@
+{
+  "name": "book_matches",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/books/00000001-0000-4000-8000-000000000001/matches",
+    "auth": "web"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "matches": [
+        {
+          "match_id": "m1-opaque",
+          "title": "The Time Machine",
+          "authors": [
+            "H. G. Wells"
+          ],
+          "year": 1895,
+          "source": "open_library",
+          "cover_preview": "/api/v1/match-covers/m1-opaque"
+        }
+      ]
+    }
+  }
+}

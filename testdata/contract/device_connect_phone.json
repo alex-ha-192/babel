@@ -1,0 +1,36 @@
+{
+  "name": "device_connect_phone",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/devices",
+    "auth": "none",
+    "body": {
+      "username": "owner",
+      "secret": "correct horse battery",
+      "kind": "phone",
+      "name": "Pixel",
+      "client_version": "0.1.0"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "device": {
+        "id": "000000d1-0000-4000-8000-0000000000d1",
+        "kind": "phone",
+        "name": "Pixel",
+        "client_version": "0.1.0",
+        "created_at": "2027-01-05T08:00:00.000Z",
+        "last_seen_at": "2027-01-05T10:00:00.000Z",
+        "scopes": [
+          "library:read",
+          "sync",
+          "self",
+          "settings",
+          "export"
+        ]
+      },
+      "token": "bbl_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+  }
+}

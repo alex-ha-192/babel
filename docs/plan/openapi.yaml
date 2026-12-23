@@ -1,0 +1,451 @@
+openapi: 3.1.0
+info: {title: Babel, version: "1.0", description: "Semantics are in contract.md, limits in security.md."}
+servers: [{url: /api/v1}]
+security: [{device: []}, {web: []}]
+components:
+  securitySchemes:
+    device: {type: http, scheme: bearer}
+    web: {type: apiKey, in: cookie, name: __Host-babel}
+  parameters:
+    id: {name: id, in: path, required: true, schema: {$ref: "#/components/schemas/Uuid"}}
+  responses:
+    Error:
+      description: Any failure
+      headers: {Retry-After: {schema: {type: integer}}}
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+    Empty: {description: Done}
+    Book: {description: The book, content: {application/json: {schema: {$ref: "#/components/schemas/Book"}}}}
+    Device: {description: The device, content: {application/json: {schema: {$ref: "#/components/schemas/Device"}}}}
+    Settings: {description: Settings, content: {application/json: {schema: {$ref: "#/components/schemas/Settings"}}}}
+    Session: {description: The web session, content: {application/json: {schema: {$ref: "#/components/schemas/Session"}}}}
+  schemas:
+    Uuid: {type: string, pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}
+    Time: {type: string, format: date-time}
+    Sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+    Fraction: {type: number, minimum: 0, maximum: 1}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [bad_request, unauthorized, wrong_credentials, invalid_token, device_removed, reauth_required, forbidden, cross_origin, not_found, already_set_up, wrong_setup_code, too_many_attempts, too_large, not_enough_space, not_an_epub, unsafe_archive, book_too_large, book_too_complex, copy_protected, duplicate_book, bad_image, cursor_expired, busy, internal]
+            message: {type: string}
+            book_id: {$ref: "#/components/schemas/Uuid", description: Set for duplicate_book}
+    Credentials:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username: {type: string, minLength: 1, maxLength: 64}
+        password: {type: string, minLength: 1, maxLength: 256}
+    Session:
+      type: object
+      required: [username, expires_at, reauthenticated_at]
+      properties:
+        username: {type: string}
+        expires_at: {$ref: "#/components/schemas/Time"}
+        reauthenticated_at: {$ref: "#/components/schemas/Time"}
+    DeviceKind: {type: string, enum: [phone, kobo]}
+    Device:
+      type: object
+      required: [id, kind, name, created_at, last_seen_at, scopes]
+      properties:
+        id: {$ref: "#/components/schemas/Uuid"}
+        kind: {$ref: "#/components/schemas/DeviceKind"}
+        name: {type: string, maxLength: 64}
+        client_version: {type: string, maxLength: 32}
+        created_at: {$ref: "#/components/schemas/Time"}
+        last_seen_at: {$ref: "#/components/schemas/Time"}
+        scopes: {type: array, items: {type: string, enum: ["library:read", sync, self, settings, export]}}
+    Settings:
+      type: object
+      required: [opds, koreader_sync]
+      properties:
+        opds: {type: boolean, default: false}
+        koreader_sync: {type: boolean, default: true}
+    Book:
+      type: object
+      required: [id, deleted]
+      description: When deleted is true only id and deleted are present.
+      properties:
+        id: {$ref: "#/components/schemas/Uuid"}
+        deleted: {type: boolean}
+        state: {type: string, enum: [finding_details, ready], description: Both states can be downloaded}
+        title: {type: string, maxLength: 512}
+        authors: {type: array, maxItems: 20, items: {type: string, maxLength: 256}}
+        sort_title: {type: string}
+        year: {type: [integer, "null"]}
+        language: {type: [string, "null"], description: BCP 47}
+        description: {type: [string, "null"], maxLength: 8192, description: Plain text}
+        isbn: {type: [string, "null"]}
+        added_at: {$ref: "#/components/schemas/Time"}
+        cover_version: {type: integer, description: 0 until a cover exists}
+        file:
+          type: object
+          required: [sha256, size, format]
+          properties:
+            sha256: {$ref: "#/components/schemas/Sha256"}
+            size: {type: integer}
+            format: {type: string, enum: [epub, kepub]}
+    BookEdit:
+      type: object
+      additionalProperties: false
+      properties:
+        title: {type: string, minLength: 1, maxLength: 512}
+        authors: {type: array, maxItems: 20, items: {type: string, minLength: 1, maxLength: 256}}
+        year: {type: [integer, "null"], minimum: -4000, maximum: 9999}
+        language: {type: [string, "null"], maxLength: 35}
+        description: {type: [string, "null"], maxLength: 8192}
+    Match:
+      type: object
+      required: [match_id, title, authors, source]
+      properties:
+        match_id: {type: string, description: "Opaque, made by the server, valid 1 hour"}
+        title: {type: string}
+        authors: {type: array, items: {type: string}}
+        year: {type: [integer, "null"]}
+        source: {type: string, enum: [open_library, google_books]}
+        cover_preview: {type: [string, "null"], description: Path on this server to a re-encoded preview. Never an outside address}
+    Text:
+      type: object
+      additionalProperties: false
+      required: [exact]
+      properties:
+        before: {type: string, maxLength: 64}
+        exact: {type: string, maxLength: 10000}
+        after: {type: string, maxLength: 64}
+    Locator:
+      type: object
+      additionalProperties: false
+      required: [file_sha256, spine_index, total_progression]
+      properties:
+        file_sha256: {$ref: "#/components/schemas/Sha256"}
+        spine_index: {type: integer, minimum: 0, maximum: 4999}
+        href: {type: string, maxLength: 1024}
+        progression: {$ref: "#/components/schemas/Fraction"}
+        total_progression: {$ref: "#/components/schemas/Fraction"}
+        text: {$ref: "#/components/schemas/Text"}
+        xpointer: {type: string, maxLength: 1024}
+        xpointer_end: {type: string, maxLength: 1024}
+        precision: {type: string, enum: [exact, approximate], description: Set by the server. Ignored in requests}
+    Status: {type: string, enum: [not_started, reading, finished]}
+    HighlightBody:
+      type: object
+      additionalProperties: false
+      required: [id, kind, created_at, locator]
+      properties:
+        id: {$ref: "#/components/schemas/Uuid"}
+        kind: {type: string, enum: [highlight, bookmark]}
+        created_at: {$ref: "#/components/schemas/Time"}
+        locator: {$ref: "#/components/schemas/Locator"}
+        color: {type: string, enum: [yellow, green, blue, pink, grey], default: yellow}
+        style: {type: string, enum: [highlight, underline], default: highlight}
+        note: {type: [string, "null"], maxLength: 10000}
+    Op:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [op_id, type, book_id, at, locator]
+          properties:
+            op_id: {$ref: "#/components/schemas/Uuid"}
+            type: {const: position}
+            book_id: {$ref: "#/components/schemas/Uuid"}
+            at: {$ref: "#/components/schemas/Time"}
+            locator: {$ref: "#/components/schemas/Locator"}
+        - type: object
+          additionalProperties: false
+          required: [op_id, type, book_id, at, status]
+          properties:
+            op_id: {$ref: "#/components/schemas/Uuid"}
+            type: {const: status}
+            book_id: {$ref: "#/components/schemas/Uuid"}
+            at: {$ref: "#/components/schemas/Time"}
+            status: {$ref: "#/components/schemas/Status"}
+        - type: object
+          additionalProperties: false
+          required: [op_id, type, book_id, at, highlight]
+          properties:
+            op_id: {$ref: "#/components/schemas/Uuid"}
+            type: {const: highlight_put}
+            book_id: {$ref: "#/components/schemas/Uuid"}
+            at: {$ref: "#/components/schemas/Time"}
+            highlight: {$ref: "#/components/schemas/HighlightBody"}
+        - type: object
+          additionalProperties: false
+          required: [op_id, type, book_id, at, highlight_id]
+          properties:
+            op_id: {$ref: "#/components/schemas/Uuid"}
+            type: {const: highlight_delete}
+            book_id: {$ref: "#/components/schemas/Uuid"}
+            at: {$ref: "#/components/schemas/Time"}
+            highlight_id: {$ref: "#/components/schemas/Uuid"}
+    SyncRequest:
+      type: object
+      additionalProperties: false
+      required: [cursor, client_now, ops]
+      properties:
+        cursor: {type: [string, "null"], maxLength: 128}
+        client_now: {$ref: "#/components/schemas/Time"}
+        ops: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/Op"}}
+    SyncResponse:
+      type: object
+      required: [cursor, more, server_now, results, settings, books, reading, highlights]
+      properties:
+        cursor: {type: string}
+        more: {type: boolean}
+        server_now: {$ref: "#/components/schemas/Time"}
+        results:
+          type: array
+          items:
+            type: object
+            required: [op_id, outcome]
+            properties:
+              op_id: {$ref: "#/components/schemas/Uuid"}
+              outcome: {type: string, enum: [applied, superseded, rejected]}
+              reason: {type: string, enum: [unknown_book, unknown_highlight, bad_locator, sync_disabled, id_in_use]}
+        settings: {$ref: "#/components/schemas/Settings"}
+        books: {type: array, items: {$ref: "#/components/schemas/Book"}}
+        reading:
+          type: array
+          items:
+            type: object
+            required: [book_id, status, status_at]
+            properties:
+              book_id: {$ref: "#/components/schemas/Uuid"}
+              status: {$ref: "#/components/schemas/Status"}
+              status_at: {$ref: "#/components/schemas/Time"}
+              read_at: {$ref: "#/components/schemas/Time"}
+              device_id: {$ref: "#/components/schemas/Uuid"}
+              locator: {$ref: "#/components/schemas/Locator"}
+        highlights:
+          type: array
+          items:
+            type: object
+            required: [id, book_id, deleted, updated_at]
+            description: When deleted is true, highlight is absent.
+            properties:
+              id: {$ref: "#/components/schemas/Uuid"}
+              book_id: {$ref: "#/components/schemas/Uuid"}
+              deleted: {type: boolean}
+              updated_at: {$ref: "#/components/schemas/Time"}
+              highlight: {$ref: "#/components/schemas/HighlightBody"}
+paths:
+  /healthz:
+    get:
+      security: []
+      responses:
+        "200": {description: The server is up, content: {application/json: {schema: {type: object, required: [status], properties: {status: {const: ok}}}}}}
+  /setup:
+    get:
+      security: []
+      responses:
+        "200": {description: Whether first run is needed, content: {application/json: {schema: {type: object, required: [needs_setup], properties: {needs_setup: {type: boolean}}}}}}
+    post:
+      security: []
+      description: Creates the owner and signs the browser in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [setup_code, username, password]
+              properties:
+                setup_code: {type: string, maxLength: 64}
+                username: {type: string, minLength: 1, maxLength: 64}
+                password: {type: string, minLength: 12, maxLength: 256}
+      responses: {"201": {$ref: "#/components/responses/Session"}, default: {$ref: "#/components/responses/Error"}}
+  /session:
+    get: {security: [{web: []}], responses: {"200": {$ref: "#/components/responses/Session"}, default: {$ref: "#/components/responses/Error"}}}
+    post:
+      security: []
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/Credentials"}}}}
+      responses: {"201": {$ref: "#/components/responses/Session"}, default: {$ref: "#/components/responses/Error"}}
+    delete: {security: [{web: []}], responses: {"204": {$ref: "#/components/responses/Empty"}, default: {$ref: "#/components/responses/Error"}}}
+  /session/reauth:
+    post:
+      security: [{web: []}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, required: [password], properties: {password: {type: string, maxLength: 256}}}}}}
+      responses: {"200": {$ref: "#/components/responses/Session"}, default: {$ref: "#/components/responses/Error"}}
+  /password:
+    post:
+      security: [{web: []}]
+      description: Ends every other web session. With remove_devices, removes all devices too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [new_password]
+              properties:
+                new_password: {type: string, minLength: 12, maxLength: 256}
+                remove_devices: {type: boolean, default: false}
+      responses: {"204": {$ref: "#/components/responses/Empty"}, default: {$ref: "#/components/responses/Error"}}
+  /device-codes:
+    post:
+      security: [{web: []}]
+      responses:
+        "201": {description: One-time code, content: {application/json: {schema: {type: object, required: [code, expires_at], properties: {code: {type: string}, expires_at: {$ref: "#/components/schemas/Time"}}}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /devices:
+    get:
+      security: [{web: []}]
+      responses:
+        "200": {description: All devices, content: {application/json: {schema: {type: object, required: [devices], properties: {devices: {type: array, items: {$ref: "#/components/schemas/Device"}}}}}}}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, secret, kind, name, client_version]
+              properties:
+                username: {type: string, minLength: 1, maxLength: 64}
+                secret: {type: string, minLength: 1, maxLength: 256}
+                kind: {$ref: "#/components/schemas/DeviceKind"}
+                name: {type: string, minLength: 1, maxLength: 64}
+                client_version: {type: string, maxLength: 32}
+      responses:
+        "201": {description: Connected, content: {application/json: {schema: {type: object, required: [device, token], properties: {device: {$ref: "#/components/schemas/Device"}, token: {type: string}}}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /devices/self:
+    get: {security: [{device: []}], responses: {"200": {$ref: "#/components/responses/Device"}, default: {$ref: "#/components/responses/Error"}}}
+    delete: {security: [{device: []}], responses: {"204": {$ref: "#/components/responses/Empty"}, default: {$ref: "#/components/responses/Error"}}}
+  /devices/{id}:
+    parameters: [{$ref: "#/components/parameters/id"}]
+    delete: {security: [{web: []}], responses: {"204": {$ref: "#/components/responses/Empty"}, default: {$ref: "#/components/responses/Error"}}}
+  /audit:
+    get:
+      security: [{web: []}]
+      responses:
+        "200":
+          description: Newest 200 entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      required: [at, event]
+                      properties: {at: {$ref: "#/components/schemas/Time"}, event: {type: string}, address: {type: string}, device_name: {type: string}}
+        default: {$ref: "#/components/responses/Error"}
+  /settings:
+    get: {responses: {"200": {$ref: "#/components/responses/Settings"}, default: {$ref: "#/components/responses/Error"}}}
+    patch:
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, properties: {opds: {type: boolean}, koreader_sync: {type: boolean}}}}}}
+      responses: {"200": {$ref: "#/components/responses/Settings"}, default: {$ref: "#/components/responses/Error"}}
+  /opds-password:
+    post:
+      description: Makes a new OPDS password and ends the old one. Shown once.
+      responses:
+        "201": {description: OPDS login, content: {application/json: {schema: {type: object, required: [url, username, password], properties: {url: {type: string}, username: {type: string}, password: {type: string}}}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /books:
+    get:
+      description: For the web page. Devices use sync.
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: after, in: query, schema: {type: string, maxLength: 128}}
+      responses:
+        "200":
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [books, total, next, rejected_files]
+                properties:
+                  books: {type: array, items: {$ref: "#/components/schemas/Book"}}
+                  total: {type: integer}
+                  next: {type: [string, "null"]}
+                  rejected_files: {type: array, items: {type: object, required: [name, code], properties: {name: {type: string}, code: {type: string}}}}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      security: [{web: []}]
+      description: One file per request, as the raw body. Content-Length is required.
+      parameters: [{name: name, in: query, required: true, schema: {type: string, maxLength: 512}, description: Original file name. Used only as a fallback title}]
+      requestBody: {required: true, content: {application/epub+zip: {schema: {type: string, format: binary}}}}
+      responses: {"201": {$ref: "#/components/responses/Book"}, default: {$ref: "#/components/responses/Error"}}
+  /books/{id}:
+    parameters: [{$ref: "#/components/parameters/id"}]
+    get: {responses: {"200": {$ref: "#/components/responses/Book"}, default: {$ref: "#/components/responses/Error"}}}
+    patch:
+      security: [{web: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/BookEdit"}}}}
+      responses: {"200": {$ref: "#/components/responses/Book"}, default: {$ref: "#/components/responses/Error"}}
+    delete: {security: [{web: []}], responses: {"204": {$ref: "#/components/responses/Empty"}, default: {$ref: "#/components/responses/Error"}}}
+  /books/{id}/file:
+    parameters: [{$ref: "#/components/parameters/id"}]
+    get:
+      description: Original bytes. ETag is the SHA-256 in quotes. Supports Range and If-Range.
+      responses:
+        "200": {description: The file, content: {application/epub+zip: {schema: {type: string, format: binary}}}}
+        "206": {description: Part of the file}
+        default: {$ref: "#/components/responses/Error"}
+  /books/{id}/cover/{variant}:
+    parameters:
+      - {$ref: "#/components/parameters/id"}
+      - {name: variant, in: path, required: true, schema: {type: string, enum: [kobo-list, kobo-detail, small, large]}}
+      - {name: v, in: query, schema: {type: integer}, description: "cover_version, for caching only"}
+    get:
+      responses:
+        "200": {description: JPEG made by the server, content: {image/jpeg: {schema: {type: string, format: binary}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /books/{id}/cover:
+    parameters: [{$ref: "#/components/parameters/id"}]
+    put:
+      security: [{web: []}]
+      requestBody: {required: true, content: {"image/*": {schema: {type: string, format: binary}}}}
+      responses: {"200": {$ref: "#/components/responses/Book"}, default: {$ref: "#/components/responses/Error"}}
+  /books/{id}/matches:
+    parameters: [{$ref: "#/components/parameters/id"}]
+    get:
+      security: [{web: []}]
+      parameters: [{name: q, in: query, schema: {type: string, maxLength: 256}, description: Defaults to title and author}]
+      responses:
+        "200": {description: Up to 12 suggestions, content: {application/json: {schema: {type: object, required: [matches], properties: {matches: {type: array, maxItems: 12, items: {$ref: "#/components/schemas/Match"}}}}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /books/{id}/match:
+    parameters: [{$ref: "#/components/parameters/id"}]
+    post:
+      security: [{web: []}]
+      description: Uses a suggestion's details and cover.
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false, required: [match_id], properties: {match_id: {type: string, maxLength: 256}}}}}}
+      responses: {"200": {$ref: "#/components/responses/Book"}, default: {$ref: "#/components/responses/Error"}}
+  /match-covers/{match_id}:
+    get:
+      security: [{web: []}]
+      description: Preview fetched by the server under S-18 and re-encoded under S-16.
+      parameters: [{name: match_id, in: path, required: true, schema: {type: string, maxLength: 256}}]
+      responses:
+        "200": {description: JPEG, content: {image/jpeg: {schema: {type: string, format: binary}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /sync:
+    post:
+      security: [{device: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SyncRequest"}}}}
+      responses:
+        "200": {description: Results and changes, content: {application/json: {schema: {$ref: "#/components/schemas/SyncResponse"}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /export/{what}:
+    parameters: [{name: what, in: path, required: true, schema: {type: string, enum: [highlights, history, catalogue]}}]
+    get:
+      responses:
+        "200": {description: "Zip for highlights and catalogue, JSON for history", content: {application/zip: {schema: {type: string, format: binary}}, application/json: {}}}
+        default: {$ref: "#/components/responses/Error"}

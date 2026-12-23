@@ -1,0 +1,17 @@
+{
+  "name": "error_not_an_epub",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/books?name=a.epub",
+    "auth": "web"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "not_an_epub",
+        "message": "not an epub"
+      }
+    }
+  }
+}

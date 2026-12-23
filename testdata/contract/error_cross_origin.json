@@ -1,0 +1,21 @@
+{
+  "name": "error_cross_origin",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/session",
+    "auth": "none",
+    "body": {
+      "username": "owner",
+      "password": "wrong password here"
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "cross_origin",
+        "message": "cross origin"
+      }
+    }
+  }
+}
