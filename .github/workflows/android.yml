@@ -98,6 +98,8 @@ jobs:
           # On a slow runner the emulator's own system process can raise "isn't responding", and that
           # dialog then takes every key press meant for the app.
           "$adb" shell settings put global hide_error_dialogs 1
+          # The reader goes full screen; the one-time notice about that would take focus too.
+          "$adb" shell settings put secure immersive_mode_confirmations confirmed
           "$adb" shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null || true
           "$adb" shell input keyevent 82
           # Debug builds trust authorities the user installed. Install the development server's.
@@ -118,6 +120,13 @@ jobs:
             "$adb" logcat -d -t 2000 | grep -vi 'token' | tail -200
             exit 1
           fi
+          # TEMPORARY screenshots
+          "$adb" shell ls /data/local/tmp/
+          for f in $("$adb" shell ls /data/local/tmp/ | grep '^shot-' | tr -d '\r'); do
+            "$adb" pull "/data/local/tmp/$f" "/tmp/$f" >/dev/null
+            convert "/tmp/$f" -resize 360x -quality 60 "/tmp/$f.jpg"
+            echo "SHOT $f $(base64 -w0 "/tmp/$f.jpg")"
+          done
           # The server test skips itself without a server; here it must have run.
           # The result files have spaces in their names.
           find app/build/outputs/androidTest-results -name '*.xml' \

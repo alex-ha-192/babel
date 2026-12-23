@@ -9,6 +9,10 @@ import org.readium.r2.shared.util.mediatype.MediaType
 /** Turns Readium positions into the contract's, and back. */
 class Locators(private val spine: List<String>, private val fileSha256: String) {
 
+    /** The place in the spine of the file an href points into, or null. */
+    fun indexOf(href: String): Int? =
+        spine.indexOf(Spine.resolve("", href.substringBefore('#'))).takeIf { it >= 0 }
+
     fun toBook(locator: Locator, exactLimit: Int = EXACT_LIMIT): BookLocator? {
         val path = Spine.resolve("", locator.href.toString())
         val index = spine.indexOf(path)

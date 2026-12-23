@@ -115,6 +115,30 @@ class Library(private val app: BabelApp) {
         scope.launch { sync() }
     }
 
+    /** A sync the person asked for, which therefore says when it didn't work. */
+    suspend fun refresh(): Boolean {
+        val done = sync()
+        if (!done) _problem.value = "Couldn't reach the server. What is on this phone is unchanged."
+        return done
+    }
+
+    fun setStatus(bookId: String, status: String) {
+        scope.launch {
+            app.sync.setStatus(bookId, status)
+            sync()
+        }
+    }
+
+    /** Frees the space. The book, its place and its marks stay in the library. */
+    fun removeDownload(bookId: String) {
+        stop(bookId)
+        scope.launch(Dispatchers.IO) {
+            app.bookFile(bookId).delete()
+            File(app.bookFile(bookId).path + ".part").delete()
+            dao.book(bookId)?.let { dao.put(it.copy(downloadedSha256 = null)) }
+        }
+    }
+
     /** 10 s after the last page turn, at most once a minute. */
     fun syncAfterPageTurn() {
         delayedSync?.cancel()
