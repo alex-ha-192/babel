@@ -85,12 +85,13 @@ jobs:
           yes | "$tools/sdkmanager" --licenses >/dev/null || true
           "$tools/sdkmanager" "platforms;android-37.1" emulator platform-tools "$image" >/dev/null
           echo no | "$tools/avdmanager" create avd --force --name ci --package "$image" --device pixel_6
+      # The emulator and Gradle together can use up the runner's memory, which then shuts down.
       - name: Device tests
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.config/.android/avd}"
           [ -d "$ANDROID_AVD_HOME/ci.avd" ] || export ANDROID_AVD_HOME="$HOME/.android/avd"
-          "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 >/tmp/emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 4 >/tmp/emulator.log 2>&1 &
           adb="$ANDROID_HOME/platform-tools/adb"
           timeout 900 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' ||
             { cat /tmp/emulator.log; "$adb" devices; exit 1; }
@@ -108,7 +109,7 @@ jobs:
           "$adb" push "$ca" "/data/misc/user/0/cacerts-added/$name"
           "$adb" shell "chown -R system:system /data/misc/user/0/cacerts-added; chmod 755 /data/misc/user/0/cacerts-added; chmod 644 /data/misc/user/0/cacerts-added/$name; restorecon -R /data/misc/user/0/cacerts-added"
           args=android.testInstrumentationRunnerArguments
-          if ! ./gradlew connectedDebugAndroidTest "-P$args.babelServer=https://10.0.2.2:8443" "-P$args.babelPassword=$BABEL_TEST_PASSWORD"; then
+          if ! ./gradlew "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8" connectedDebugAndroidTest "-P$args.babelServer=https://10.0.2.2:8443" "-P$args.babelPassword=$BABEL_TEST_PASSWORD"; then
             # Which tests failed and why, then the end of the device log.
             # The result files keep this even after the device log has rotated.
             find app/build/outputs/androidTest-results -name '*.xml' -exec grep -h -A15 '<failure' {} + | grep -vi 'token' | head -100
