@@ -43,15 +43,20 @@ function Reader:start()
     local app, ui = self.app, self.ui
     local marker = app.store:reading(self.id).marker
     local intact = marker ~= nil and ui.doc_settings:readSetting("babel_marker") == marker
-    if not marker then
-        marker = ids.uuid()
-        app.store:set_marker(self.id, marker)
-    end
-    ui.doc_settings:saveSetting("babel_marker", marker)
-    self.intact = intact
     annotations.collect(app.store, self.id, self:host(), intact)
     annotations.apply(app.store, self.id, self:host(), not intact)
+    self:stamp()
     self.intact = true
+end
+
+-- Ties our marks to this state of KOReader's data. The new value reaches the
+-- disk only together with the annotations, when KOReader saves the book's
+-- settings. If that never happens (a crash, a flat battery), the two differ
+-- next time and nothing is taken to have been deleted.
+function Reader:stamp()
+    local marker = ids.uuid()
+    self.app.store:set_marker(self.id, marker)
+    self.ui.doc_settings:saveSetting("babel_marker", marker)
 end
 
 -- What annotations.lua needs, using KOReader's own functions (K-13).
@@ -142,7 +147,7 @@ function Reader:queue_changes()
             self.baseline, self.turned = xp, true
         end
     end
-    annotations.collect(self.app.store, self.id, self:host(), self.intact)
+    if annotations.collect(self.app.store, self.id, self:host(), self.intact) > 0 then self:stamp() end
 end
 
 -- Moves to where the reading was left elsewhere, if that is newer and the
@@ -176,7 +181,11 @@ end
 function Reader:pulled()
     self.app.store:transaction(function()
         self:follow()
-        annotations.apply(self.app.store, self.id, self:host(), false)
+        -- The reader's own edits first, so that the server's copy cannot
+        -- overwrite one that has not been noted yet.
+        local mine = annotations.collect(self.app.store, self.id, self:host(), self.intact)
+        local theirs = annotations.apply(self.app.store, self.id, self:host(), false)
+        if mine + theirs > 0 then self:stamp() end
     end)
 end
 

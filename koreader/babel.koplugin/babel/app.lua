@@ -33,8 +33,8 @@ function app.new(env)
     local path = env.data_dir .. "/babel.sqlite3"
     local ok, store = pcall(store_module.open, path)
     if not ok then
-        -- A damaged database: everything in it can be fetched again.
-        os.remove(path)
+        -- Unreadable: set it aside, not deleted, as it may hold unsent changes.
+        os.rename(path, path .. ".damaged")
         store = store_module.open(path)
     end
     return setmetatable({

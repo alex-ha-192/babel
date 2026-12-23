@@ -10,6 +10,7 @@
 --   point(locator)    an xpointer for a bookmark, or nil
 --   locator(item)     the locator to send for an item
 local ids = require("babel/ids")
+local records = require("babel/records")
 local sync = require("babel/sync")
 
 local annotations = {}
@@ -38,6 +39,15 @@ local function appearance(item, mark)
     if mark and mark.color and (item.color or "") == mark.local_color then color = mark.color end
     local style = (item.drawer == "underscore" or item.drawer == "strikeout") and "underline" or "highlight"
     return color, style
+end
+
+-- The note as it is sent: plain text, cut by characters.
+local function note_of(item)
+    return records.text(item.note or "", 10000, true) or ""
+end
+
+local function place(kind, pos0, pos1)
+    return table.concat({ kind, tostring(pos0), kind == "highlight" and tostring(pos1) or "" }, "\1")
 end
 
 local function iso_from_local(datetime)
@@ -108,9 +118,32 @@ function annotations.collect(store, book_id, host, intact)
     local list, marks = host.list(), store:marks(book_id)
     local matched, gone = match(list, marks)
     local changed = 0
+    -- Items we have no mark for may still be the server's, after a disconnect
+    -- or a fresh database: the same place is the same highlight.
+    local taken, at_place = {}, {}
+    for _, mark in ipairs(marks) do taken[mark.id] = true end
+    for _, h in ipairs(store:remote(book_id, true)) do
+        if not h.deleted and not taken[h.id] and h.locator.xpointer then
+            at_place[place(h.kind, h.locator.xpointer, h.locator.xpointer_end)] = h
+        end
+    end
     for _, item in ipairs(list) do
         local mark = matched[item]
         local hash = content(item)
+        if not mark then
+            local key = place(kind_of(item), anchor(item), item.pos1)
+            local same = at_place[key]
+            if same then
+                at_place[key] = nil
+                mark = new_mark(same.id, item, same.color)
+                if note_of(item) == (same.note or "") then
+                    store:put_mark(book_id, mark)
+                    changed = changed + 1
+                else
+                    mark.hash = ""
+                end
+            end
+        end
         if not mark or mark.hash ~= hash then
             local locator = host.locator(item)
             if locator and item.datetime then
@@ -119,7 +152,7 @@ function annotations.collect(store, book_id, host, intact)
                 sync.queue_highlight(store, book_id, {
                     id = id, kind = kind_of(item), created_at = iso_from_local(item.datetime),
                     locator = locator, color = color, style = style,
-                    note = item.note and item.note:sub(1, 10000) or nil,
+                    note = item.note and note_of(item) or nil,
                 })
                 store:put_mark(book_id, new_mark(id, item, color))
                 changed = changed + 1
@@ -157,12 +190,18 @@ function annotations.apply(store, book_id, host, everything)
                 if mark then store:delete_mark(h.id) end
                 store:remote_applied(h.id)
             elseif item then
-                if item.drawer then
-                    item.color = TO_KOREADER[h.color]
-                    item.drawer = h.style == "underline" and "underscore" or "lighten"
+                -- Only what the server really changed is written, so that
+                -- colours and styles only KOReader knows survive.
+                local color, style = appearance(item, mark)
+                local differs = false
+                if item.drawer and h.color ~= color then item.color, differs = TO_KOREADER[h.color], true end
+                if item.drawer and h.style ~= style then
+                    item.drawer, differs = h.style == "underline" and "underscore" or "lighten", true
                 end
-                item.note = h.note ~= "" and h.note or nil
-                host.update(item)
+                if (h.note or "") ~= note_of(item) then
+                    item.note, differs = h.note ~= "" and h.note or nil, true
+                end
+                if differs then host.update(item) end
                 store:put_mark(book_id, new_mark(h.id, item, h.color))
                 store:remote_applied(h.id)
                 changed = changed + 1

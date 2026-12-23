@@ -268,6 +268,27 @@ local function scenario()
     t.eq(#ops("highlight_delete", before), 0, "a reset must not delete")
     step("lost reading data deletes nothing")
 
+    -- A crash: the sidecar on disk is older than what our database knows.
+    local sidecar = require("docsettings"):findSidecarFile(path)
+    local old = t.read(sidecar)
+    ui, babel = open()
+    local x = ui.document:getNextVisibleWordStart(ui.document:getPageXPointer(3))
+    local y = ui.document:getNextVisibleWordEnd(x)
+    ui.highlight.selected_text = { pos0 = x, pos1 = y, text = ui.document:getTextFromXPointers(x, y),
+                                   drawer = "lighten", color = "blue" }
+    ui.highlight:saveHighlight()
+    ui.highlight:clear()
+    close()
+    local f = assert(io.open(sidecar, "w"))
+    f:write(old)
+    f:close()
+    before = #requests()
+    ui, babel = open()
+    idle(app)
+    close()
+    t.eq(#ops("highlight_delete", before), 0, "a stale sidecar must not delete")
+    step("an out-of-date sidecar deletes nothing")
+
     -- Offline: changes wait, then go.
     before = #requests()
     online = false
