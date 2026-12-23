@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import androidx.lifecycle.lifecycleScope
 import androidx.test.core.app.ActivityScenario
@@ -368,8 +369,15 @@ class ReaderDeviceTest {
         }
     }
 
-    private fun onScreen(text: String): Boolean =
-        instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.isNotEmpty() == true
+    /** Walks the tree itself: Compose does not answer findAccessibilityNodeInfosByText. */
+    private fun onScreen(text: String): Boolean {
+        fun search(node: AccessibilityNodeInfo?): Boolean = node != null &&
+            (
+                node.text?.contains(text) == true || node.contentDescription?.contains(text) == true ||
+                    (0 until node.childCount).any { search(node.getChild(it)) }
+                )
+        return search(instrumentation.uiAutomation.rootInActiveWindow)
+    }
 
     @Test
     fun volumeKeysTurnThePageAndLeaveTheVolumeAlone() {

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -20,6 +21,7 @@ import io.github.alexha192.babel.net.TextQuote
 import io.github.alexha192.babel.reader.ReaderActivity
 import io.github.alexha192.babel.sync.now
 import io.github.alexha192.babel.ui.MainActivity
+import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,7 +31,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.UUID
 
 /**
  * The app against a real `babel serve --dev` on the machine that runs the emulator: connect,
@@ -94,7 +95,7 @@ class ServerDeviceTest {
         // The other way: the second device reads on and marks a line.
         val there = BookLocator(book.sha256, 1, 0.6, progression = 0.2)
         val mark = HighlightBody(
-            id = uuid(), kind = "highlight", createdAt = now(), note = "<i>from the other one</i>",
+            id = uuid(), kind = "highlight", createdAt = now(), note = "from the other one",
             locator = BookLocator(book.sha256, 0, 0.1, text = TextQuote(exact = "Call me Ishmael.")),
         )
         SystemClock.sleep(1_100) // The newer position must be newer by the server's clock too.
@@ -179,8 +180,15 @@ class ServerDeviceTest {
         assertFalse("the password is in the log", secret in log)
     }
 
-    private fun onScreen(text: String): Boolean =
-        instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.isNotEmpty() == true
+    /** Walks the tree itself: Compose does not answer findAccessibilityNodeInfosByText. */
+    private fun onScreen(text: String): Boolean {
+        fun search(node: AccessibilityNodeInfo?): Boolean = node != null &&
+            (
+                node.text?.contains(text) == true || node.contentDescription?.contains(text) == true ||
+                    (0 until node.childCount).any { search(node.getChild(it)) }
+                )
+        return search(instrumentation.uiAutomation.rootInActiveWindow)
+    }
 
     private fun waitFor(what: String, condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + 60_000

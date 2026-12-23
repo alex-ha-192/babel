@@ -66,6 +66,7 @@ jobs:
           # A throwaway account on a throwaway server: nothing here is a secret worth keeping.
           code=$(sed -n 's/.*enter this setup code: *//p' /tmp/babel.log)
           password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
           curl -fsS --cacert "$ca" -H 'Content-Type: application/json' -o /dev/null \
             -d "{\"setup_code\":\"$code\",\"username\":\"reader\",\"password\":\"$password\"}" \
             https://127.0.0.1:8443/api/v1/setup
