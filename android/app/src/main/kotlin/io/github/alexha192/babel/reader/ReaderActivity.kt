@@ -453,15 +453,19 @@ class ReaderActivity : FragmentActivity() {
             return true
         }
 
-        override fun onExternalLinkActivated(url: AbsoluteUrl) {
-            val text = url.toString()
-            val scheme = text.substringBefore(':').lowercase()
-            if (scheme == "http" || scheme == "https") show(Panel.Link(text))
-        }
+        override fun onExternalLinkActivated(url: AbsoluteUrl) = askToOpen(url.toString())
     }
+
+    /** A link out of the book is shown in full and asked about first; only web links get that far (A-9). */
+    fun askToOpen(url: String) {
+        if (isWebLink(url)) show(Panel.Link(url))
+    }
+
+    private fun isWebLink(url: String) = url.substringBefore(':').lowercase().let { it == "http" || it == "https" }
 
     fun openOutside(url: String) {
         show(Panel.None)
+        if (!isWebLink(url)) return
         try {
             startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
         } catch (e: ActivityNotFoundException) {

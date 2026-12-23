@@ -47,6 +47,29 @@ jobs:
           persist-credentials: false
       - name: Gradle wrapper is the published one
         run: echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: A real server for the app to talk to
+        working-directory: server
+        run: |
+          go build -o /tmp/babel ./cmd/babel
+          mkdir -p /tmp/babel-data
+          BABEL_DATA=/tmp/babel-data BABEL_BOOKS=/tmp/babel-data/books BABEL_METADATA=off BABEL_LISTEN=127.0.0.1:8443 \
+            nohup /tmp/babel serve --dev >/tmp/babel.log 2>&1 &
+          ca=/tmp/babel-data/dev-ca.pem
+          for i in $(seq 60); do
+            curl -fsS --cacert "$ca" https://127.0.0.1:8443/api/v1/healthz >/dev/null 2>&1 && break
+            sleep 1
+          done
+          # A throwaway account on a throwaway server: nothing here is a secret worth keeping.
+          code=$(sed -n 's/.*enter this setup code: *//p' /tmp/babel.log)
+          password=$(openssl rand -hex 16)
+          curl -fsS --cacert "$ca" -H 'Content-Type: application/json' -o /dev/null \
+            -d "{\"setup_code\":\"$code\",\"username\":\"reader\",\"password\":\"$password\"}" \
+            https://127.0.0.1:8443/api/v1/setup
+          echo "BABEL_TEST_PASSWORD=$password" >>"$GITHUB_ENV"
       - name: Emulator
         env:
           API: ${{ matrix.api }}
@@ -71,10 +94,24 @@ jobs:
           timeout 900 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' ||
             { cat /tmp/emulator.log; "$adb" devices; exit 1; }
           "$adb" shell input keyevent 82
-          if ! ./gradlew connectedDebugAndroidTest; then
+          # Debug builds trust authorities the user installed. Install the development server's.
+          ca=/tmp/babel-data/dev-ca.pem
+          name="$(openssl x509 -subject_hash_old -noout -in "$ca").0"
+          "$adb" root
+          "$adb" wait-for-device
+          "$adb" shell mkdir -p /data/misc/user/0/cacerts-added
+          "$adb" push "$ca" "/data/misc/user/0/cacerts-added/$name"
+          "$adb" shell "chown -R system:system /data/misc/user/0/cacerts-added; chmod 755 /data/misc/user/0/cacerts-added; chmod 644 /data/misc/user/0/cacerts-added/$name; restorecon -R /data/misc/user/0/cacerts-added"
+          args=android.testInstrumentationRunnerArguments
+          if ! ./gradlew connectedDebugAndroidTest "-P$args.babelServer=https://10.0.2.2:8443" "-P$args.babelPassword=$BABEL_TEST_PASSWORD"; then
             # Which tests failed and why, then the end of the device log.
             # The result files keep this even after the device log has rotated.
             find app/build/outputs/androidTest-results -name '*.xml' -exec grep -h -A15 '<failure' {} + | grep -vi 'token' | head -100
             "$adb" logcat -d -t 2000 | grep -vi 'token' | tail -200
             exit 1
           fi
+          # The server test skips itself without a server; here it must have run.
+          results=$(find app/build/outputs/androidTest-results -name '*.xml')
+          grep -h -A1 'name="theWholeWayRoundWithARealServer"' $results | tee /tmp/server-test.txt
+          test -s /tmp/server-test.txt
+          ! grep -q '<skipped' /tmp/server-test.txt
