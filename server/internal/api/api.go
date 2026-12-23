@@ -47,6 +47,7 @@ const (
 	settings     = web | phone
 	libraryWrite = web
 	admin        = web
+	export       = web | phone
 )
 
 var deviceScopes = map[string][]string{
@@ -129,6 +130,7 @@ func (s *Server) routes() []route {
 		{"GET", "/books/{id}/matches", libraryWrite, s.matches},
 		{"POST", "/books/{id}/match", libraryWrite, s.useMatch},
 		{"GET", "/match-covers/{match_id}", libraryWrite, s.matchCover},
+		{"GET", "/export/{what}", export, s.exportFile},
 	}
 }
 
@@ -347,13 +349,17 @@ func (s *Server) wrap(rt route) http.Handler {
 		if err == nil {
 			return
 		}
-		e := translate(err)
-		if e == nil {
-			slog.Error("request failed", "route", rt.method+" "+rt.path, "error", plain.Cause(err))
-			e = errInternal
-		}
-		writeError(w, e)
+		s.failed(w, rt, err)
 	})
+}
+
+func (s *Server) failed(w http.ResponseWriter, rt route, err error) {
+	e := translate(err)
+	if e == nil {
+		slog.Error("request failed", "route", rt.method+" "+rt.path, "error", plain.Cause(err))
+		e = errInternal
+	}
+	writeError(w, e)
 }
 
 // Handler returns the API with cross-site protection. Mount it at /api/.

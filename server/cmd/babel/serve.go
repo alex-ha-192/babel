@@ -79,7 +79,10 @@ func serve(ctx context.Context, cfg config) error {
 	go maintain(ctx, lib)
 
 	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(db, a, lib, find, freeSpace(cfg.data, cfg.books)).Handler())
+	server := api.New(db, a, lib, find, freeSpace(cfg.data, cfg.books))
+	mux.Handle("/api/", server.Handler())
+	mux.Handle("/opds", server.OPDS())
+	mux.Handle("/opds/", server.OPDS())
 	mux.Handle("/", web.Handler())
 	srv := newHTTPServer(api.Protect(mux))
 	ln, err := net.Listen("tcp", cfg.listen)

@@ -70,6 +70,7 @@ progress { width: 100%; accent-color: var(--on-panel); }
 #rejected { margin-top: 32px; overflow-wrap: anywhere; }
 
 dialog { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 24px; border: 2px solid var(--line); border-radius: 14px; background: var(--page); color: var(--ink); }
+a { color: inherit; font-weight: 700; text-underline-offset: 3px; }
 dialog::backdrop { background: rgb(0 0 0 / .55); }
 dialog section { padding: 16px 0; border-top: 2px solid var(--line); }
 #device-list li, #matches li { display: flex; align-items: center; gap: 14px; padding: 8px 0; overflow-wrap: anywhere; }

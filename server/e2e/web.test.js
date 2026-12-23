@@ -97,6 +97,12 @@ try {
   await page.getByText("No devices are connected.").waitFor();
   const after = await context.request.get(origin + "/api/v1/devices/self", { headers: { Authorization: "Bearer " + token } });
   assert.equal(after.status(), 401);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Download the catalogue" }).click(),
+  ]);
+  assert.equal(download.suggestedFilename(), "babel-catalogue.zip");
+  assert.equal(await download.failure(), null);
   await page.locator("#devices .close").click();
 
   // A page from another site can't act with the owner's cookie (S-10).
