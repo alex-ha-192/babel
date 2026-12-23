@@ -10,16 +10,20 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.alexha192.babel.data.Account
 import io.github.alexha192.babel.data.BookRow
 import io.github.alexha192.babel.reader.ReaderActivity
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.ServerSocket
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -68,7 +72,11 @@ class ReaderDeviceTest {
         instrumentation.context.assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
     }
 
-    private fun epub(vararg chapters: String, extra: Map<String, String> = emptyMap()) = install { file ->
+    private fun epub(
+        vararg chapters: String,
+        extra: Map<String, String> = emptyMap(),
+        nav: String? = null,
+    ) = install { file ->
         ZipOutputStream(file.outputStream()).use { zip ->
             fun add(name: String, text: String) {
                 zip.putNextEntry(ZipEntry(name))
@@ -91,8 +99,11 @@ class ReaderDeviceTest {
                 "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"i\">" +
                     "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"i\">t</dc:identifier>" +
                     "<dc:title>Test</dc:title><dc:language>en</dc:language></metadata>" +
-                    "<manifest>$items</manifest><spine>$refs</spine></package>",
+                    "<manifest>$items" +
+                    (if (nav != null) "<item id=\"nav\" href=\"nav.xhtml\" properties=\"nav\" media-type=\"application/xhtml+xml\"/>" else "") +
+                    "</manifest><spine>$refs</spine></package>",
             )
+            nav?.let { add("OEBPS/nav.xhtml", it) }
             chapters.forEachIndexed { index, chapter -> add("OEBPS/ch$index.xhtml", chapter) }
             extra.forEach { (name, text) -> add("OEBPS/$name", text) }
         }
@@ -175,6 +186,53 @@ class ReaderDeviceTest {
             SystemClock.sleep(3_000)
             assertEquals(0, connections.get())
         }
+    }
+
+    private val attack = "%22);window.BABEL_CANARY=1;//"
+
+    @Test
+    fun aLinkFragmentNeverRuns() {
+        val link = "<p><a id=\"go\" href=\"ch0.xhtml#$attack\">next</a></p>"
+        val nav = "<?xml version=\"1.0\" encoding=\"utf-8\"?><html xmlns=\"http://www.w3.org/1999/xhtml\" " +
+            "xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><nav epub:type=\"toc\"><ol><li>" +
+            "<a href=\"ch0.xhtml#$attack\">one</a></li></ol></nav></body></html>"
+        open(epub(chapter(link), nav = nav)) { scenario ->
+            evaluate(scenario, "document.getElementById('go').click(); 1")
+            assertInert(scenario)
+            scenario.onActivity { activity -> activity.contents().forEach { activity.go(it.second) } }
+            assertInert(scenario)
+        }
+    }
+
+    @Test
+    fun webRtcIsGone() {
+        DatagramSocket(0).use { socket ->
+            socket.soTimeout = 4_000
+            open(epub(chapter("<p>x</p>"))) { scenario ->
+                assertEquals("\"undefined\"", evaluate(scenario, "typeof RTCPeerConnection"))
+                evaluate(
+                    scenario,
+                    "try { var c = new RTCPeerConnection({iceServers:[{urls:'stun:127.0.0.1:${socket.localPort}'}]}); " +
+                        "c.createDataChannel('a'); c.createOffer().then(function(o){c.setLocalDescription(o)}) } catch (e) {} 1",
+                )
+                val received = runCatching { socket.receive(DatagramPacket(ByteArray(512), 512)) }.isSuccess
+                assertFalse("a packet left the page", received)
+            }
+        }
+    }
+
+    /** A-4: the token is not readable in anything the app stores. */
+    @Test
+    fun theStoredTokenIsEncrypted() {
+        val token = "bbl_" + "Q".repeat(43)
+        runBlocking { context.babel.accounts.save(Account("https://books.example/", token, "d")) }
+        val files = context.filesDir.parentFile!!.walk().filter { it.isFile }.toList()
+        assertTrue(files.any { it.name == "account.bin" })
+        for (file in files) {
+            assertFalse(file.name, file.readBytes().toString(Charsets.ISO_8859_1).contains(token))
+        }
+        assertEquals(token, runBlocking { context.babel.accounts.current()?.token })
+        runBlocking { context.babel.accounts.clear() }
     }
 
     @Test

@@ -24,6 +24,24 @@ class BookCheckTest {
     )
 
     @Test
+    fun theTextLimitFollowsTheRoleNotTheName() {
+        val big = "<x>" + " a".repeat(6_000_000) + "</x>"
+        for (opf in listOf("content.bin", "content.opf")) {
+            val file = File.createTempFile("big", ".epub").apply { deleteOnExit() }
+            java.util.zip.ZipOutputStream(file.outputStream()).use { zip ->
+                for ((name, text) in listOf(
+                    "META-INF/container.xml" to "<container><rootfiles><rootfile full-path=\"$opf\"/></rootfiles></container>",
+                    opf to big,
+                )) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(name))
+                    zip.write(text.toByteArray())
+                }
+            }
+            assertEquals("book_too_complex", BookCheck.problem(file))
+        }
+    }
+
+    @Test
     fun hostileBooksAreRefusedOrAccepted() {
         for ((name, code) in expected) {
             if (name in serverOnly) continue

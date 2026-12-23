@@ -128,6 +128,16 @@ class ChapterCleanerTest {
     }
 
     @Test
+    fun linkFragmentsThatCouldLeaveReadiumsStringAreDropped() {
+        for (fragment in listOf("%22);window.BABEL_CANARY=1;//", "&quot;);x()//", "a%5C", "a%0Ab", "a b", "%E2%80%A8", "%zz", "x')")) {
+            assertEquals(fragment, "<a href=\"ch1.xhtml\">n</a>", body("<a href=\"ch1.xhtml#$fragment\">n</a>"))
+        }
+        for (fragment in listOf("s1", "note-2.a:b_c", "%C3%A9tude", "")) {
+            assertEquals(fragment, "<a href=\"#$fragment\">n</a>", body("<a href=\"#$fragment\">n</a>"))
+        }
+    }
+
+    @Test
     fun cleansSvg() {
         val out = body(
             "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\" onload=\"x()\">" +

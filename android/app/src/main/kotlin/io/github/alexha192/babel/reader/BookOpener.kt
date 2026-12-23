@@ -1,13 +1,16 @@
 package io.github.alexha192.babel.reader
 
 import android.content.Context
+import org.readium.r2.shared.publication.Href
 import org.readium.r2.shared.publication.Layout
+import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.data.ReadError
 import org.readium.r2.shared.util.getOrElse
 import org.readium.r2.shared.util.http.DefaultHttpClient
 import org.readium.r2.shared.util.Try
+import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.resource.TransformingContainer
 import org.readium.r2.shared.util.resource.TransformingResource
 import org.readium.r2.streamer.PublicationOpener
@@ -57,11 +60,22 @@ class BookOpener(private val context: Context) {
 
         // Only chapters are shown as pages. Fixed layout is shown as ordinary text, because its
         // Readium page frames are not covered by the reader's content policy.
+        // Contents entries and the like never pass the cleaner, so their fragments are checked here.
         manifest = manifest.copy(
+            tableOfContents = manifest.tableOfContents.map(::withSafeFragment),
+            links = manifest.links.map(::withSafeFragment),
             metadata = manifest.metadata.copy(layout = Layout.REFLOWABLE),
             readingOrder = manifest.readingOrder.filter { it.mediaType?.isHtml == true },
         )
         if (manifest.readingOrder.isEmpty()) throw BookRefused("not_an_epub")
+    }
+
+    private fun withSafeFragment(link: Link): Link {
+        val url = link.url().toString()
+        val safe = if (Fragments.isSafe(url)) link else {
+            Url(Fragments.clean(url))?.let { link.copy(href = Href(it)) } ?: link.copy(href = Href(Url("#")!!))
+        }
+        return safe.copy(children = safe.children.map(::withSafeFragment))
     }
 
     private fun decode(bytes: ByteArray): String = when {

@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import io.github.alexha192.babel.data.Account
 import io.github.alexha192.babel.data.BookRow
+import io.github.alexha192.babel.data.SyncStateRow
 import io.github.alexha192.babel.net.ApiException
 import io.github.alexha192.babel.net.BabelClient
 import io.github.alexha192.babel.net.DeviceRequest
@@ -27,6 +28,10 @@ import java.io.IOException
 
 /** What the screens do: connect, sync, download, disconnect. */
 class Library(private val app: BabelApp) {
+    private companion object {
+        const val MAX_COVER_SIDE = 2_048
+    }
+
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val dao get() = app.database.library()
     private val syncing = Mutex()
@@ -60,6 +65,7 @@ class Library(private val app: BabelApp) {
             val response = BabelClient(origin, null).connect(
                 DeviceRequest(username.trim(), secret, "phone", Build.MODEL.take(64), BuildConfig.VERSION_NAME),
             )
+            forgetOtherServer(origin.toString())
             app.accounts.save(Account(origin.toString(), response.token, response.device.id))
             syncNow()
             null
@@ -72,6 +78,20 @@ class Library(private val app: BabelApp) {
         } catch (e: IOException) {
             "Couldn't reach that address securely."
         }
+    }
+
+    /** Unsent changes and books belong to the server they came from, and go nowhere else. */
+    private suspend fun forgetOtherServer(origin: String) = syncing.withLock {
+        val previous = dao.syncState()?.origin
+        if (previous != null && previous != origin) wipe()
+        val state = dao.syncState() ?: SyncStateRow(cursor = null)
+        dao.put(state.copy(origin = origin))
+    }
+
+    private suspend fun wipe() = withContext(Dispatchers.IO) {
+        app.database.clearAllTables()
+        File(app.filesDir, "books").deleteRecursively()
+        File(app.cacheDir, "covers").deleteRecursively()
     }
 
     /** True if everything was sent and received. */
@@ -156,6 +176,12 @@ class Library(private val app: BabelApp) {
                 return@withContext null
             }
         }
+        // Read the size first: decoding an enormous picture would take the app down.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outWidth !in 1..MAX_COVER_SIDE || bounds.outHeight !in 1..MAX_COVER_SIDE) {
+            return@withContext null
+        }
         BitmapFactory.decodeFile(file.path)
     }
 
@@ -170,11 +196,7 @@ class Library(private val app: BabelApp) {
                 // The server can't be told. The token is deleted here all the same.
             }
             app.accounts.clear()
-            withContext(Dispatchers.IO) {
-                app.database.clearAllTables()
-                File(app.filesDir, "books").deleteRecursively()
-                File(app.cacheDir, "covers").deleteRecursively()
-            }
+            wipe()
         }
     }
 }

@@ -71,6 +71,7 @@ class SyncEngine(
                 if (full && last) prune(seenBooks, seenHighlights)
                 dao.put(
                     SyncStateRow(
+                        origin = dao.syncState()?.origin,
                         cursor = if (full && !last) null else response.cursor,
                         opds = response.settings.opds,
                         koreaderSync = response.settings.koreaderSync,

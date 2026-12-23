@@ -48,6 +48,7 @@ class ReaderPolicy(val nonce: String = randomToken()) {
         val marker = "<meta name=\"${ChapterCleaner.MARKER_NAME}\" content=\"$nonce\"/>"
         if (!html.contains(marker)) return null
         return html
+            .replaceFirst("<head>", "<head><script nonce=\"$nonce\">$NO_WEBRTC</script>")
             .replace(
                 "<script type=\"text/javascript\" src=\"https://$ASSETS_HOST/readium/scripts/",
                 "<script type=\"text/javascript\" nonce=\"$nonce\" src=\"https://$ASSETS_HOST/readium/scripts/",
@@ -59,6 +60,16 @@ class ReaderPolicy(val nonce: String = randomToken()) {
         const val PACKAGE_HOST = "readium_package"
         const val ASSETS_HOST = "readium_assets"
         const val ASSET_PATH = "/__babel_assets__/"
+
+        /**
+         * WebRTC ignores both the content policy and the proxy, so it is taken away before anything
+         * else runs. A second barrier only: the first is that no book script runs at all.
+         * Written without characters that XML would need escaped.
+         */
+        const val NO_WEBRTC =
+            "['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel'].forEach(function(n){" +
+                "try{Object.defineProperty(window,n,{value:undefined,writable:false,configurable:false})}" +
+                "catch(e){}});"
 
         fun randomToken(): String {
             val bytes = ByteArray(24).also { SecureRandom().nextBytes(it) }

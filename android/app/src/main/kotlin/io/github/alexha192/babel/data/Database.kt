@@ -67,6 +67,8 @@ data class SyncStateRow(
     val cursor: String?,
     val opds: Boolean = false,
     val koreaderSync: Boolean = true,
+    /** The server that the books and any unsent changes belong to. */
+    val origin: String? = null,
 )
 
 @Dao

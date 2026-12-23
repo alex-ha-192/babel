@@ -35,6 +35,13 @@ class ReaderPolicyTest {
     }
 
     @Test
+    fun webRtcIsRemovedBeforeAnythingElse() {
+        val out = policy.finishDocument("<head><meta name=\"babel-clean\" content=\"n0nce\"/></head>")!!
+        assertTrue(out.startsWith("<head><script nonce=\"n0nce\">['RTCPeerConnection'"))
+        assertFalse(ReaderPolicy.NO_WEBRTC.any { it in "<&" })
+    }
+
+    @Test
     fun policyAllowsNoNetworkAndNoScriptByAddress() {
         val csp = policy.contentSecurityPolicy
         for (rule in listOf("default-src 'none'", "connect-src 'none'", "frame-src 'none'", "form-action 'none'", "base-uri 'none'")) {

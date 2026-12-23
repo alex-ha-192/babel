@@ -13,6 +13,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 
@@ -61,6 +63,10 @@ class WebViewGuard(
             mediaPlaybackRequiresUserGesture = true
         }
         webView.webViewClient = Client(readium)
+        // Also covers frames that have no document of their own to carry the script.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(webView, ReaderPolicy.NO_WEBRTC, setOf("*"))
+        }
     }
 
     private inner class Client(private val readium: WebViewClient) : WebViewClient() {

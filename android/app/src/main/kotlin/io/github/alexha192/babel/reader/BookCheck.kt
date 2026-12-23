@@ -24,6 +24,7 @@ object BookCheck {
             ZipFile(file).use { zip ->
                 if (zip.size() > MAX_ENTRIES) return "book_too_complex"
                 val names = HashSet<String>()
+                val sizes = HashMap<String, Long>()
                 var total = 0L
                 val buffer = ByteArray(64 * 1024)
                 for (entry in zip.entries()) {
@@ -52,13 +53,17 @@ object BookCheck {
                             if (isText && size > MAX_TEXT_BYTES) return "book_too_complex"
                         }
                     }
+                    sizes[name] = size
                     if (size > (1 shl 20) && size > entry.compressedSize.coerceAtLeast(1) * MAX_RATIO) {
                         return "book_too_complex"
                     }
                 }
+                if (Spine.declaredText(file).any { (sizes[it] ?: 0) > MAX_TEXT_BYTES }) return "book_too_complex"
             }
             val spine = Spine.read(file).size
             if (spine !in 1..MAX_SPINE) return "book_too_complex"
+        } catch (e: Spine.TooLarge) {
+            return "book_too_complex"
         } catch (e: IOException) {
             return "not_an_epub"
         } catch (e: IllegalArgumentException) {

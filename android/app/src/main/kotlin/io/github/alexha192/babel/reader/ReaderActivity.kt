@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.readium.r2.navigator.DecorableNavigator
+import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.navigator.Decoration
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
@@ -317,7 +318,7 @@ class ReaderActivity : FragmentActivity() {
     fun go(link: Link) {
         show(Panel.None)
         readerMoved()
-        navigator?.go(link)
+        if (Fragments.isSafe(link.url().toString())) navigator?.go(link)
     }
 
     fun go(locator: Locator) {
@@ -445,6 +446,13 @@ class ReaderActivity : FragmentActivity() {
     /* Links out of the book (A-9) */
 
     private val listener = object : EpubNavigatorFragment.Listener {
+        // The last check before a tapped link's fragment reaches Readium's JavaScript.
+        override fun shouldFollowInternalLink(link: Link, context: HyperlinkNavigator.LinkContext?): Boolean {
+            if (!Fragments.isSafe(link.url().toString())) return false
+            readerMoved()
+            return true
+        }
+
         override fun onExternalLinkActivated(url: AbsoluteUrl) {
             val text = url.toString()
             val scheme = text.substringBefore(':').lowercase()

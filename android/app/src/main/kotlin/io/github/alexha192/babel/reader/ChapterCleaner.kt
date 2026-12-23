@@ -188,8 +188,11 @@ object ChapterCleaner {
                 "xlink" -> if (space == Space.SVG && local == "href") "xlink:href" else continue
                 else -> if (lower == "href") continue else local
             }
-            val value = attribute.value
-            if (lower in urlAttributes && !isAllowedUrl(value, name, lower, space)) continue
+            var value = attribute.value
+            if (lower in urlAttributes) {
+                if (!isAllowedUrl(value, name, lower, space)) continue
+                if (lower == "href") value = Fragments.clean(value)
+            }
             if (!written.add(outName)) continue
             out.append(' ').append(outName).append("=\"").append(escape(value)).append('"')
         }
