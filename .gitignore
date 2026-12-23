@@ -15,3 +15,8 @@ dev-data/
 !testdata/xpointer/books/
 __pycache__/
 node_modules/
+
+# Made by docs/setup.md, on the server only.
+deploy/data/
+deploy/books/
+deploy/secrets/
