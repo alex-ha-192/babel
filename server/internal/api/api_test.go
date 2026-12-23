@@ -641,7 +641,9 @@ func TestPublicRequestsPerAddress(t *testing.T) {
 		}
 		release = append(release, done)
 	}
-	ping := func(addr string) int { return f.do(call{method: "POST", path: "/setup", addr: addr + ":1", body: "{}"}).status }
+	ping := func(addr string) int {
+		return f.do(call{method: "POST", path: "/setup", addr: addr + ":1", body: "{}"}).status
+	}
 	if ping("100.64.0.50") != 503 {
 		t.Error("over the cap")
 	}
