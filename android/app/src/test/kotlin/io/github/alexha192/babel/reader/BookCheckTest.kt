@@ -6,8 +6,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.File
 
@@ -17,10 +15,15 @@ class BookCheckTest {
         it.jsonObject.getValue("file").jsonPrimitive.content to it.jsonObject.getValue("expect").jsonPrimitive.content
     }
 
-    /* Links, shared bytes, zip encryption and DRM are the server's checks; these are the phone's. */
+    /*
+     * The server's checks on how the archive and its package files are built. The phone repeats the
+     * size limits; a book it opens is cleaned chapter by chapter whatever shape it has.
+     */
     private val serverOnly = setOf(
-        "wrong-mimetype.epub", "overlapping-entries.epub", "symlink.epub", "encrypted-flag.epub",
-        "drm-encryption.epub", "drm-rights.epub", "billion-laughs-opf.epub", "external-entity-opf.epub",
+        "wrong-mimetype.epub", "overlapping-entries.epub", "partly-overlapping.epub", "symlink.epub",
+        "encrypted-flag.epub", "drm-encryption.epub", "drm-rights.epub", "nested-encryption.epub",
+        "billion-laughs-opf.epub", "external-entity-opf.epub", "entity-container.epub", "entity-encryption.epub",
+        "understated-size.epub", "attribute-flood.epub", "attribute-flood-pi.epub", "attribute-flood-doctype.epub",
     )
 
     @Test
@@ -43,15 +46,18 @@ class BookCheckTest {
 
     @Test
     fun hostileBooksAreRefusedOrAccepted() {
+        val wrong = ArrayList<String>()
         for ((name, code) in expected) {
             if (name in serverOnly) continue
             val problem = BookCheck.problem(File(folder, name))
-            when (code) {
-                "accept" -> assertNull(name, problem)
+            val right = when (code) {
+                "accept" -> problem == null
                 // A missing container or package shows up as an empty spine.
-                "not_an_epub" -> assertNotNull(name, problem)
-                else -> assertEquals(name, code, problem)
+                "not_an_epub" -> problem != null
+                else -> problem == code
             }
+            if (!right) wrong.add("$name expected $code, got $problem")
         }
+        assertEquals(emptyList<String>(), wrong)
     }
 }

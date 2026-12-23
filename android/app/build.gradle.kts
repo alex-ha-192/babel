@@ -91,3 +91,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.junit)
 }
+
+// Tests read the shared files, so a change there runs them again.
+tasks.withType<Test>().configureEach {
+    inputs.dir("../../testdata").withPathSensitivity(PathSensitivity.RELATIVE)
+}

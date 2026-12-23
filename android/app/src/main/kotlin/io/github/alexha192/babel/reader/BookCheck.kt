@@ -15,6 +15,7 @@ object BookCheck {
     const val MAX_TEXT_BYTES = 10L shl 20
     private const val MAX_RATIO = 200
     const val MAX_PIXELS = 50_000_000L
+    const val MAX_IMAGE_BYTES = 20L shl 20
     const val MAX_SPINE = 5_000
     private val textExtensions = setOf("xhtml", "html", "htm", "css", "xml", "opf", "ncx", "svg")
 
@@ -41,9 +42,12 @@ object BookCheck {
                     // Count while reading: the sizes in the header are the book's own claim.
                     val isText = name.substringAfterLast('.').lowercase() in textExtensions
                     var size = 0L
+                    var picture = false
                     zip.getInputStream(entry).use { raw ->
                         val input = java.io.BufferedInputStream(raw, IMAGE_HEADER)
-                        if (!isText && pixels(input) > MAX_PIXELS) return "book_too_complex"
+                        val pixels = if (isText) 0 else pixels(input)
+                        if (pixels > MAX_PIXELS) return "book_too_complex"
+                        picture = pixels > 0
                         while (true) {
                             val read = input.read(buffer)
                             if (read < 0) break
@@ -54,6 +58,7 @@ object BookCheck {
                         }
                     }
                     sizes[name] = size
+                    if (picture && size > MAX_IMAGE_BYTES) return "book_too_complex"
                     if (size > (1 shl 20) && size > entry.compressedSize.coerceAtLeast(1) * MAX_RATIO) {
                         return "book_too_complex"
                     }
@@ -74,7 +79,7 @@ object BookCheck {
 
     private const val IMAGE_HEADER = 256 * 1024
 
-    /** Width times height as claimed by a PNG, GIF, JPEG or WebP header; 0 for anything else. */
+    /** Width times height as claimed by a PNG, GIF, JPEG, WebP or BMP header; 0 for anything else. */
     private fun pixels(input: java.io.BufferedInputStream): Long {
         input.mark(IMAGE_HEADER)
         val head = ByteArray(IMAGE_HEADER)
@@ -100,6 +105,10 @@ object BookCheck {
                 "VP8L" -> little(21, 4).let { ((it and 0x3FFF) + 1) * ((it shr 14 and 0x3FFF) + 1) }
                 else -> 0
             }
+        }
+        if (starts(0x42, 0x4D) && length >= 26) {
+            // The height is negative for a picture stored from the top down.
+            return kotlin.math.abs(little(18, 4).toInt().toLong()) * kotlin.math.abs(little(22, 4).toInt().toLong())
         }
         if (starts(0xFF, 0xD8)) {
             var i = 2
