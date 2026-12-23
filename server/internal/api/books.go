@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"path"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -70,7 +71,17 @@ func (s *Server) listBooks(w http.ResponseWriter, r *http.Request, _ principal) 
 	if len(after) > 128 {
 		return errBadRequest
 	}
-	page, err := s.lib.List(r.Context(), limit, after)
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len(query) > 1024 {
+		return errBadRequest
+	}
+	var page library.Page
+	var err error
+	if query == "" {
+		page, err = s.lib.List(r.Context(), limit, after)
+	} else {
+		page, err = s.lib.Search(r.Context(), query, limit, after)
+	}
 	if errors.Is(err, library.ErrNotFound) {
 		return errBadRequest
 	}
