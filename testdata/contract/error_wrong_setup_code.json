@@ -1,0 +1,22 @@
+{
+  "name": "error_wrong_setup_code",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/setup",
+    "auth": "none",
+    "body": {
+      "setup_code": "ZZZZZ-ZZZZZ",
+      "username": "owner",
+      "password": "correct horse battery"
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "wrong_setup_code",
+        "message": "wrong setup code"
+      }
+    }
+  }
+}

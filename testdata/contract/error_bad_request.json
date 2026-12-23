@@ -1,0 +1,23 @@
+{
+  "name": "error_bad_request",
+  "invalid_request": true,
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/session",
+    "auth": "none",
+    "body": {
+      "username": "owner",
+      "password": "x",
+      "extra": 1
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "bad_request",
+        "message": "bad request"
+      }
+    }
+  }
+}

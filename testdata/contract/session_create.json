@@ -1,0 +1,20 @@
+{
+  "name": "session_create",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/session",
+    "auth": "none",
+    "body": {
+      "username": "owner",
+      "password": "correct horse battery"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "username": "owner",
+      "expires_at": "2027-02-04T09:00:00.000Z",
+      "reauthenticated_at": "2027-01-05T09:00:00.000Z"
+    }
+  }
+}

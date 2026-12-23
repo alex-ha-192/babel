@@ -1,0 +1,24 @@
+{
+  "name": "error_busy",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/session",
+    "auth": "none",
+    "body": {
+      "username": "owner",
+      "password": "wrong password here"
+    }
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "Retry-After": "5"
+    },
+    "body": {
+      "error": {
+        "code": "busy",
+        "message": "busy"
+      }
+    }
+  }
+}

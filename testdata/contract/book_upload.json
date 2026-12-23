@@ -1,0 +1,31 @@
+{
+  "name": "book_upload",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/books?name=machine.epub",
+    "auth": "web",
+    "content_type": "application/epub+zip"
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "00000002-0000-4000-8000-000000000002",
+      "deleted": false,
+      "state": "finding_details",
+      "title": "Unmatched upload",
+      "authors": [],
+      "sort_title": "unmatched upload",
+      "year": null,
+      "language": null,
+      "description": null,
+      "isbn": null,
+      "added_at": "2027-01-05T09:00:00.000Z",
+      "cover_version": 0,
+      "file": {
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "size": 5120,
+        "format": "kepub"
+      }
+    }
+  }
+}

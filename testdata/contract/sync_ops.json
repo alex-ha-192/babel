@@ -1,0 +1,150 @@
+{
+  "name": "sync_ops",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/sync",
+    "auth": "device",
+    "body": {
+      "cursor": "c1",
+      "client_now": "2027-01-05T10:00:00.000Z",
+      "ops": [
+        {
+          "op_id": "00000101-0000-4000-8000-000000000101",
+          "type": "position",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "at": "2027-01-05T09:00:00.000Z",
+          "locator": {
+            "file_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "spine_index": 2,
+            "total_progression": 0.31,
+            "xpointer": "/body/DocFragment[3]/body/p[4]/text().0"
+          }
+        },
+        {
+          "op_id": "00000102-0000-4000-8000-000000000102",
+          "type": "status",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "at": "2027-01-05T09:00:00.000Z",
+          "status": "finished"
+        },
+        {
+          "op_id": "00000103-0000-4000-8000-000000000103",
+          "type": "highlight_put",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "at": "2027-01-05T09:00:00.000Z",
+          "highlight": {
+            "id": "000000a1-0000-4000-8000-0000000000a1",
+            "kind": "highlight",
+            "created_at": "2027-01-05T09:00:00.000Z",
+            "locator": {
+              "file_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+              "spine_index": 2,
+              "href": "OEBPS/ch03.xhtml",
+              "progression": 0.25,
+              "total_progression": 0.31,
+              "text": {
+                "exact": "Time Traveller"
+              }
+            },
+            "color": "blue",
+            "style": "underline",
+            "note": "A note"
+          }
+        },
+        {
+          "op_id": "00000104-0000-4000-8000-000000000104",
+          "type": "highlight_delete",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "at": "2027-01-05T09:00:00.000Z",
+          "highlight_id": "000000a2-0000-4000-8000-0000000000a2"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "cursor": "c2",
+      "more": false,
+      "server_now": "2027-01-05T10:00:00.000Z",
+      "results": [
+        {
+          "op_id": "00000101-0000-4000-8000-000000000101",
+          "outcome": "applied"
+        },
+        {
+          "op_id": "00000102-0000-4000-8000-000000000102",
+          "outcome": "applied"
+        },
+        {
+          "op_id": "00000103-0000-4000-8000-000000000103",
+          "outcome": "applied"
+        },
+        {
+          "op_id": "00000104-0000-4000-8000-000000000104",
+          "outcome": "applied"
+        }
+      ],
+      "settings": {
+        "opds": false,
+        "koreader_sync": true
+      },
+      "books": [],
+      "reading": [
+        {
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "status": "reading",
+          "status_at": "2027-01-05T09:00:00.000Z",
+          "read_at": "2027-01-05T09:45:00.000Z",
+          "device_id": "000000d1-0000-4000-8000-0000000000d1",
+          "locator": {
+            "file_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "spine_index": 2,
+            "href": "OEBPS/ch03.xhtml",
+            "progression": 0.25,
+            "total_progression": 0.31,
+            "text": {
+              "before": "said the ",
+              "exact": "Time Traveller",
+              "after": ", smiling"
+            },
+            "xpointer": "/body/DocFragment[3]/body/p[4]/text().9",
+            "xpointer_end": "/body/DocFragment[3]/body/p[4]/text().23",
+            "precision": "exact"
+          }
+        }
+      ],
+      "highlights": [
+        {
+          "id": "000000a1-0000-4000-8000-0000000000a1",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "deleted": false,
+          "updated_at": "2027-01-05T09:00:00.000Z",
+          "highlight": {
+            "id": "000000a1-0000-4000-8000-0000000000a1",
+            "kind": "highlight",
+            "created_at": "2027-01-05T09:30:00.000Z",
+            "locator": {
+              "file_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+              "spine_index": 2,
+              "href": "OEBPS/ch03.xhtml",
+              "progression": 0.25,
+              "total_progression": 0.31,
+              "text": {
+                "before": "said the ",
+                "exact": "Time Traveller",
+                "after": ", smiling"
+              },
+              "xpointer": "/body/DocFragment[3]/body/p[4]/text().9",
+              "xpointer_end": "/body/DocFragment[3]/body/p[4]/text().23",
+              "precision": "exact"
+            },
+            "color": "yellow",
+            "style": "highlight",
+            "note": null
+          }
+        }
+      ]
+    }
+  }
+}
