@@ -289,6 +289,64 @@ local function scenario()
     t.eq(#ops("highlight_delete", before), 0, "a stale sidecar must not delete")
     step("an out-of-date sidecar deletes nothing")
 
+    -- Bookmarks. One from the phone has no XPointer and no text.
+    local phone_mark = "000000b7-0000-4000-8000-0000000000b7"
+    local function bookmark_op(deleted)
+        push({ highlights = { { id = phone_mark, book_id = BOOK1, deleted = deleted,
+            updated_at = "2027-02-02T10:00:00.000Z",
+            highlight = not deleted and { id = phone_mark, kind = "bookmark", created_at = "2027-02-02T10:00:00.000Z",
+                color = "yellow", style = "highlight",
+                locator = { file_sha256 = sha, spine_index = 0, progression = 0.5, total_progression = 0.5 } } or nil } } })
+    end
+    local function marked(page)
+        for _, item in ipairs(ui.annotation.annotations) do
+            if not item.drawer and ui.document:getPageFromXPointer(item.page) == page then return item end
+        end
+    end
+    before = #requests()
+    ui, babel = open()
+    idle(app)
+    ui:handleEvent(Event:new("GotoPage", 5))
+    wait(0.3)
+    t.eq(ui.view.dogear_visible, false)
+    bookmark_op(false)
+    app:request_sync()
+    wait_until("the phone's bookmark", function() return marked(5) end)
+    t.eq(ui.view.dogear_visible, true, "corner folds without a page turn")
+    shot("9-phone-bookmark")
+    bookmark_op(true)
+    app:request_sync()
+    wait_until("the bookmark to go", function() return not marked(5) end)
+    t.eq(ui.view.dogear_visible, false, "corner unfolds")
+    -- One made here says what was on the page, so the phone can find it.
+    ui.bookmark:toggleBookmark()
+    close()
+    t.eq(#ops("highlight_delete", before), 0)
+    puts = ops("highlight_put", before)
+    t.eq(#puts, 1); t.eq(puts[1].highlight.kind, "bookmark")
+    assert(#puts[1].highlight.locator.text.exact > 30, "bookmark without a quote")
+    step("bookmarks cross both ways and fold the corner")
+
+    -- The book being read is on top, with its place, even before any sync.
+    online = false
+    ui, babel = open()
+    ui:handleEvent(Event:new("GotoPage", 3))
+    wait(0.3)
+    local here_at = ui.document:getPosFromXPointer(ui.rolling.xpointer) / ui.document.info.doc_height
+    ui.babel:show_library()
+    local first = app.store:page(0, 1)[1]
+    t.eq(first.id, BOOK1, "current book first")
+    local place = app.store:reading(BOOK1).state.locator.total_progression
+    assert(math.abs(place - here_at) < 0.01, "library percent is stale")
+    shot("10-library-while-reading")
+    ui.babel:read_book(path) -- already open: just closes the screens
+    t.eq(ReaderUI.instance, ui)
+    close()
+    online = true
+    app:request_sync()
+    idle(app)
+    step("the library knows where you are")
+
     -- Offline: changes wait, then go.
     before = #requests()
     online = false

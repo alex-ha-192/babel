@@ -14,6 +14,7 @@ local ROW = 118
 local Library = W.Page:extend{
     name = "babel_library",
     app = nil,
+    version = nil,
     open_book = nil,  -- function(book): show its page
     read_book = nil,
     connect = nil,    -- function(): show the connect screen
@@ -197,12 +198,13 @@ function Library:menu_panel()
         if not on then self.app.env.wake() end
         self:refresh()
     end)
-    local disconnect = W.tap(W.box(width, u(70), W.text(_("Disconnect"), W.sans(22), width - u(48)), true),
+    local disconnect = W.tap(W.box(width - u(224), u(70), W.text(_("Disconnect"), W.sans(22), width - u(224)), true),
         function() self:ask_disconnect() end)
+    local version = W.box(u(176), u(70), W.text("Babel " .. (self.version or ""), W.sans(18), u(176), W.grey))
     return W.FrameContainer:new{
         bordersize = 0, padding = 0, margin = 0, background = require("ffi/blitbuffer").COLOR_WHITE,
         W.VerticalGroup:new{ align = "left", sync_row, W.rule(width, u(1), W.grey),
-            W.HorizontalGroup:new{ W.hspace(24), disconnect }, W.rule(width, u(5)) },
+            W.HorizontalGroup:new{ W.hspace(24), disconnect, version, W.hspace(24) }, W.rule(width, u(5)) },
     }
 end
 
@@ -268,10 +270,10 @@ function Library:build()
     if icon then
         local notice = W.box(width, u(ROW) - u(2), W.HorizontalGroup:new{
             align = "center",
-            W.icon(icon, 36), W.hspace(22),
+            W.hspace(24), W.icon(icon, 36), W.hspace(22),
             W.VerticalGroup:new{ align = "left", W.text(head, W.sans(24, true)), W.vspace(3),
                                  W.text(line, W.sans(20), width - u(120)) },
-        })
+        }, true)
         if action then notice = W.tap(notice, action) end
         body[#body + 1] = notice
         body[#body + 1] = W.rule(width, u(2))

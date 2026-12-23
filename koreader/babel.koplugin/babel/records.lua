@@ -104,6 +104,8 @@ function records.locator(l)
     end
     return {
         file_sha256 = l.file_sha256,
+        spine_index = number_in(l.spine_index, 0, 100000),
+        progression = number_in(l.progression, 0, 1),
         total_progression = number_in(l.total_progression, 0, 1),
         xpointer = xpointer(l.xpointer),
         xpointer_end = xpointer(l.xpointer_end),

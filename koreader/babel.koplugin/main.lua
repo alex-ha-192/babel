@@ -106,6 +106,8 @@ function Babel:read_book(path)
     if self.library then UIManager:close(self.library); self.library = nil end
     if self.book_page then UIManager:close(self.book_page); self.book_page = nil end
     if self.ui.document then
+        -- Already open underneath: closing the screens was enough.
+        if self.ui.document.file == path then return end
         self.ui:switchDocument(path)
     else
         require("apps/reader/readerui"):showReader(path)
@@ -123,9 +125,12 @@ end
 function Babel:show_library()
     local app = get_app()
     if not app:connected() and not app:removed() then return self:show_connect() end
+    -- Opened from inside a book: note where we are, so the list is up to date.
+    if self.book then self.book:collect() end
     if self.library then UIManager:close(self.library) end
     self.library = require("babel/ui/library"):new{
         app = app,
+        version = self.version,
         open_book = function(id) self:show_book(id) end,
         connect = function()
             UIManager:close(self.library)
