@@ -217,7 +217,7 @@ func (l *Library) take(ctx context.Context, p string, f found, byPath map[string
 	b.Path, b.MTime = p, f.mtime
 	if prior, ok := byPath[p]; ok {
 		// New content at a known path keeps the book and its ID.
-		err = l.change(ctx, prior.ID, "UPDATE books SET sha256 = ?, size = ?, mtime = ?, format = ? WHERE id = ?",
+		err = l.change(ctx, prior.ID, "UPDATE books SET sha256 = ?, size = ?, mtime = ?, format = ?, state = 'finding_details', attempts = 0 WHERE id = ?",
 			sum, f.size, f.mtime, b.Format, prior.ID)
 	} else {
 		err = l.insert(ctx, &b)
@@ -225,5 +225,6 @@ func (l *Library) take(ctx context.Context, p string, f found, byPath map[string
 	if err != nil {
 		return err
 	}
+	l.wake()
 	return accept()
 }

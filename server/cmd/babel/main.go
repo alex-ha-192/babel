@@ -27,6 +27,9 @@ import (
 	"babel/internal/store"
 )
 
+// version is set by the release build.
+var version = "dev"
+
 func main() {
 	syscall.Umask(0o077)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -68,6 +71,8 @@ func run(ctx context.Context, args []string) error {
 type config struct {
 	listen, data, books, cert, key string
 	dev                            bool
+	metadata                       bool
+	contact, googleKey             string
 }
 
 func loadConfig(env func(string) string, dev bool) (config, error) {
@@ -88,6 +93,10 @@ func loadConfig(env func(string) string, dev bool) (config, error) {
 		cert:   env("BABEL_TLS_CERT"),
 		key:    env("BABEL_TLS_KEY"),
 		dev:    dev,
+
+		metadata:  env("BABEL_METADATA") != "off",
+		contact:   env("BABEL_CONTACT"),
+		googleKey: env("BABEL_GOOGLE_BOOKS_KEY"),
 	}
 	if (c.cert == "") != (c.key == "") {
 		return c, errors.New("set both BABEL_TLS_CERT and BABEL_TLS_KEY, or neither")

@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"babel/internal/api"
+	"babel/internal/details"
 	"babel/internal/library"
+	"babel/internal/meta"
 	"babel/internal/plain"
 )
 
@@ -67,10 +69,16 @@ func serve(ctx context.Context, cfg config) error {
 			return fmt.Errorf("development books: %w", err)
 		}
 	}
+	var client *meta.Client
+	if cfg.metadata {
+		client = meta.New(version, cfg.contact, cfg.googleKey)
+	}
+	find := details.New(lib, client)
+	go find.Run(ctx)
 	go maintain(ctx, lib)
 
 	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(db, a, lib, freeSpace(cfg.data, cfg.books)).Handler())
+	mux.Handle("/api/", api.New(db, a, lib, find, freeSpace(cfg.data, cfg.books)).Handler())
 	srv := newHTTPServer(api.Protect(mux))
 	ln, err := net.Listen("tcp", cfg.listen)
 	if err != nil {
