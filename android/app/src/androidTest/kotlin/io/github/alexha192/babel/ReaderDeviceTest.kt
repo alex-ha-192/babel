@@ -3,6 +3,7 @@ package io.github.alexha192.babel
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.lifecycle.lifecycleScope
@@ -152,6 +153,22 @@ class ReaderDeviceTest {
         throw AssertionError("timed out waiting for $what")
     }
 
+    /** Where the key went: which window has focus, and whether the page turns when asked directly. */
+    private fun pagingState(scenario: ActivityScenario<ReaderActivity>, before: String?): String {
+        val size = "window.scrollX + '/' + document.scrollingElement.scrollWidth + ' by ' + window.innerWidth"
+        val atFailure = evaluate(scenario, size)
+        val focused = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("dumpsys window"),
+        ).bufferedReader().useLines { lines -> lines.filter { "mCurrentFocus" in it }.joinToString { it.trim() } }
+        var activityState = ""
+        scenario.onActivity {
+            activityState = "panel=${it.state.panel} focus=${it.hasWindowFocus()}"
+            it.turnForward()
+        }
+        SystemClock.sleep(2_000)
+        return "before=$before at=$atFailure after a direct turn=${evaluate(scenario, size)} $activityState $focused"
+    }
+
     private fun assertInert(scenario: ActivityScenario<ReaderActivity>) {
         // Readium's own script must run, or the policy is too strict to read with.
         assertEquals("\"object\"", evaluate(scenario, "typeof readium"))
@@ -253,7 +270,8 @@ class ReaderDeviceTest {
             val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
             val before = evaluate(scenario, "window.scrollX")
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_VOLUME_DOWN)
-            waitFor("the next page") { evaluate(scenario, "window.scrollX") != before }
+            runCatching { waitFor("the next page") { evaluate(scenario, "window.scrollX") != before } }
+                .onFailure { throw AssertionError("no next page. ${pagingState(scenario, before)}", it) }
             SystemClock.sleep(1_000)
             val next = evaluate(scenario, "window.scrollX")
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_VOLUME_UP)
