@@ -41,7 +41,8 @@ type Book interface {
 	Spine() []string
 	// Chapter returns one of them.
 	Chapter(i int) (*Chapter, error)
-	// Lengths returns Chapter.Len for every chapter.
+	// Lengths returns Chapter.Len for every chapter, or nil if the book is too
+	// large to measure.
 	Lengths() []int
 }
 
@@ -121,7 +122,7 @@ func Convert(b Book, in Locator, highlight bool) Locator {
 	switch {
 	case in.Progression != nil:
 		hint = int(*in.Progression * float64(chapter.Len()))
-	case in.Total != nil:
+	case in.Total != nil && len(lengths) > 0:
 		hint = int(*in.Total*float64(total)) - before
 	}
 
@@ -150,7 +151,9 @@ func Convert(b Book, in Locator, highlight bool) Locator {
 	}
 
 	out.Progression = ratio(start, chapter.Len())
-	out.Total = ratio(before+start, total)
+	if len(lengths) > 0 {
+		out.Total = ratio(before+start, total)
+	}
 	if !sure {
 		return out
 	}
