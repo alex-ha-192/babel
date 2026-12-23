@@ -1,10 +1,15 @@
 name: android
+# Actions minutes are limited. Nothing here repeats on main what the pull request already ran,
+# and the emulators, by far the dearest part, wait until the pull request leaves draft.
 on:
-  push:
-    branches: [main]
-    paths: [android/**, testdata/**, .github/workflows/android.yml]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: [android/**, testdata/**, .github/workflows/android.yml]
+  workflow_dispatch:
+# A newer push makes the running one pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -32,6 +37,9 @@ jobs:
         run: scripts/check-apk.sh app/build/outputs/apk/release/app-release-unsigned.apk
 
   device:
+    # Keep a pull request in draft while working on it; mark it ready once, before merging.
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -120,15 +128,6 @@ jobs:
             "$adb" logcat -d -t 2000 | grep -vi 'token' | tail -200
             exit 1
           fi
-          # TEMPORARY screenshots
-          command -v convert >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick >/dev/null; }
-          "$adb" logcat -d -s TOUR
-          "$adb" shell ls /data/local/tmp/
-          for f in $("$adb" shell ls /data/local/tmp/ | grep '^shot-' | tr -d '\r'); do
-            "$adb" pull "/data/local/tmp/$f" "/tmp/$f" >/dev/null
-            convert "/tmp/$f" -resize 360x -quality 60 "/tmp/$f.jpg"
-            echo "SHOT $f $(base64 -w0 "/tmp/$f.jpg")"
-          done
           # The server test skips itself without a server; here it must have run.
           # The result files have spaces in their names.
           find app/build/outputs/androidTest-results -name '*.xml' \

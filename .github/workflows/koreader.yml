@@ -1,10 +1,12 @@
 name: koreader
 on:
-  push:
-    branches: [main]
-    paths: ["koreader/**", "server/**", "testdata/xpointer/**", ".github/workflows/koreader.yml"]
   pull_request:
     paths: ["koreader/**", "server/**", "testdata/xpointer/**", ".github/workflows/koreader.yml"]
+  workflow_dispatch:
+# A newer push makes the running one pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

@@ -46,6 +46,8 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -235,7 +237,15 @@ class ReaderActivity : FragmentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { navigator.currentLocator.collectLatest { moved(navigator, it) } }
-                launch { navigator.currentLocator.collectLatest { show(navigator, it) } }
+                launch {
+                    // Not collectLatest: that waits for the old block to end, and Readium's
+                    // script calls cannot be cancelled. One that never answers must not stop the rest.
+                    var showing: Job? = null
+                    navigator.currentLocator.collect {
+                        showing?.cancel()
+                        showing = launch { show(navigator, it) }
+                    }
+                }
                 launch {
                     dao.highlights(bookId).collectLatest { rows ->
                         state = state.copy(highlights = rows)
@@ -254,8 +264,12 @@ class ReaderActivity : FragmentActivity() {
 
     /** Keeps the footer and the bookmark mark in step with the page. */
     private suspend fun show(navigator: EpubNavigatorFragment, locator: Locator) {
+        // The footer needs only the locator, so it does not wait for the page to answer.
+        val place = locators?.toBook(locator.copy(text = Locator.Text())) ?: return
+        state = state.copy(chapter = chapterAt(place.spineIndex), progress = place.totalProgression)
         val page = pageAt(navigator, locator) ?: return
-        state = state.copy(page = page, chapter = chapterAt(page.spineIndex), progress = page.total)
+        currentCoroutineContext().ensureActive()
+        state = state.copy(page = page)
     }
 
     private suspend fun pageAt(navigator: EpubNavigatorFragment, locator: Locator): PageSpan? {
