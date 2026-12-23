@@ -7,7 +7,11 @@ plugins {
 
 android {
     namespace = "io.github.alexha192.babel"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.alexha192.babel"
@@ -43,6 +47,9 @@ android {
         warningsAsErrors = false
         abortOnError = true
     }
+
+    // The hostile books are shared with the server and the Kobo.
+    sourceSets.getByName("androidTest").assets.srcDir("../../testdata/hostile")
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"

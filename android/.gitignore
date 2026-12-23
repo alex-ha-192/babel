@@ -4,3 +4,6 @@ local.properties
 *.jks
 *.keystore
 .kotlin/
+
+# The repository ignores data/ folders; this package is source.
+!app/src/*/kotlin/**/data/
