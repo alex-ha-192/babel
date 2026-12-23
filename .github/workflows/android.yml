@@ -71,7 +71,8 @@ jobs:
           "$adb" shell input keyevent 82
           if ! ./gradlew connectedDebugAndroidTest; then
             # Which tests failed and why, then the end of the device log.
-            "$adb" logcat -d | grep -E -A12 'TestRunner: failed' | grep -vi 'token' | head -150
+            # The result files keep this even after the device log has rotated.
+            find app/build/outputs/androidTest-results -name '*.xml' -exec grep -h -A15 '<failure' {} + | grep -vi 'token' | head -100
             "$adb" logcat -d -t 2000 | grep -vi 'token' | tail -200
             exit 1
           fi
