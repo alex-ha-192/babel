@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Readium's own margin above and below the text (20dp, 40dp sideways). The reader already
+         keeps clear of the system bars and the footer, so this was only empty space. -->
+    <dimen name="readium_navigator_epub_vertical_padding">4dp</dimen>
+</resources>

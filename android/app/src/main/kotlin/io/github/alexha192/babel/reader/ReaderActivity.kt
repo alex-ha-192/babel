@@ -8,6 +8,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.ActionMode
@@ -17,6 +18,7 @@ import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -26,7 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.Lifecycle
@@ -40,15 +44,20 @@ import io.github.alexha192.babel.net.BookLocator
 import io.github.alexha192.babel.net.HighlightBody
 import io.github.alexha192.babel.sync.now
 import io.github.alexha192.babel.ui.BabelTheme
+import java.util.UUID
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.readium.r2.navigator.DecorableNavigator
-import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.navigator.Decoration
+import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.input.InputListener
@@ -59,8 +68,6 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.search.search
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.getOrElse
-import java.util.UUID
-import kotlin.math.abs
 
 /** What is open on top of the page. While anything is, the volume keys change the volume. */
 sealed interface Panel {
@@ -76,11 +83,24 @@ sealed interface Panel {
 data class ReaderState(
     val title: String = "",
     val ready: Boolean = false,
-    val chrome: Boolean = true,
+    /** The bars over the page. Hidden while reading; a tap in the middle shows them. */
+    val chrome: Boolean = false,
     val panel: Panel = Panel.None,
     val style: ReaderStyle = ReaderStyle(),
+    /** Highlights and bookmarks. */
     val highlights: List<HighlightRow> = emptyList(),
-)
+    val page: PageSpan? = null,
+    val chapter: String? = null,
+    val progress: Double = 0.0,
+) {
+    val bookmarksHere: List<HighlightRow>
+        get() {
+            val page = page ?: return emptyList()
+            return highlights.filter { it.kind == "bookmark" && page.holds(it.place()) }
+        }
+}
+
+fun HighlightRow.place(): BookLocator = ApiJson.decodeFromString(BookLocator.serializer(), locator)
 
 data class Found(val locator: Locator)
 
@@ -93,6 +113,9 @@ class ReaderActivity : FragmentActivity() {
     private var publication: Publication? = null
     private var navigator: EpubNavigatorFragment? = null
     private var locators: Locators? = null
+
+    /** Contents entries by the spine file they start in, in reading order. */
+    private var chapters: List<Pair<Int, String>> = emptyList()
 
     /* Only a move made by the reader creates a position (contract.md). */
     private var movedAt = 0L
@@ -127,8 +150,11 @@ class ReaderActivity : FragmentActivity() {
 
         val density = resources.displayMetrics.density
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            page.setPadding(bars.left, bars.top + (64 * density).toInt(), bars.right, bars.bottom + (24 * density).toInt())
+            // The same room whether or not the bars are showing, so that the text never moves.
+            val bars = insets.getInsetsIgnoringVisibility(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            page.setPadding(bars.left, bars.top + (28 * density).toInt(), bars.right, bars.bottom + (32 * density).toInt())
             insets
         }
         root.setBackgroundColor(state.style.colour.background.toInt())
@@ -179,7 +205,14 @@ class ReaderActivity : FragmentActivity() {
         this.navigator = navigator
         navigator.addInputListener(object : InputListener {
             override fun onTap(event: TapEvent): Boolean {
-                state = state.copy(chrome = !state.chrome)
+                val width = navigator.view?.width ?: return false
+                when {
+                    // With the bars up, a tap only puts them away.
+                    state.chrome -> setChrome(false)
+                    event.point.x < width * EDGE -> turnBack()
+                    event.point.x > width * (1 - EDGE) -> turnForward()
+                    else -> setChrome(true)
+                }
                 return true
             }
         })
@@ -192,7 +225,12 @@ class ReaderActivity : FragmentActivity() {
                 }
             },
         )
+        chapters = contents().mapNotNull { (_, link) ->
+            val index = locators.indexOf(link.url().toString()) ?: return@mapNotNull null
+            link.title?.takeIf { it.isNotBlank() }?.let { index to it }
+        }.sortedBy { it.first }
         state = state.copy(title = book.title, ready = true)
+        setChrome(false)
         dao.put(book.copy(lastOpenedAt = System.currentTimeMillis(), movedElsewhere = false))
         observe(navigator)
     }
@@ -201,6 +239,15 @@ class ReaderActivity : FragmentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { navigator.currentLocator.collectLatest { moved(navigator, it) } }
+                launch {
+                    // Not collectLatest: that waits for the old block to end, and Readium's
+                    // script calls cannot be cancelled. One that never answers must not stop the rest.
+                    var showing: Job? = null
+                    navigator.currentLocator.collect {
+                        showing?.cancel()
+                        showing = launch { show(navigator, it) }
+                    }
+                }
                 launch {
                     dao.highlights(bookId).collectLatest { rows ->
                         state = state.copy(highlights = rows)
@@ -215,6 +262,28 @@ class ReaderActivity : FragmentActivity() {
                 launch { babel.library.sync() }
             }
         }
+    }
+
+    /** Keeps the footer and the bookmark mark in step with the page. */
+    private suspend fun show(navigator: EpubNavigatorFragment, locator: Locator) {
+        // The footer needs only the locator, so it does not wait for the page to answer.
+        val place = locators?.toBook(locator.copy(text = Locator.Text())) ?: return
+        state = state.copy(chapter = chapterAt(place.spineIndex), progress = place.totalProgression)
+        val page = pageAt(navigator, locator) ?: return
+        currentCoroutineContext().ensureActive()
+        state = state.copy(page = page)
+    }
+
+    private suspend fun pageAt(navigator: EpubNavigatorFragment, locator: Locator): PageSpan? {
+        val place = locators?.toBook(locator.copy(text = Locator.Text())) ?: return null
+        var span: Double? = null
+        for (attempt in 1..SPAN_TRIES) {
+            span = navigator.evaluateJavascript("window.innerWidth / document.scrollingElement.scrollWidth")
+                ?.toDoubleOrNull()
+            if (span != null) break
+            delay(SPAN_WAIT_MS)
+        }
+        return PageSpan(place.spineIndex, place.progression ?: 0.0, span ?: 0.0, place.totalProgression)
     }
 
     private suspend fun moved(navigator: EpubNavigatorFragment, locator: Locator) {
@@ -290,8 +359,7 @@ class ReaderActivity : FragmentActivity() {
         if (!volume || navigator == null || state.panel != Panel.None) return super.dispatchKeyEvent(event)
         // Both key-down and key-up are consumed, so the volume panel never appears.
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            readerMoved()
-            if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) navigator.goForward() else navigator.goBackward()
+            if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) turnForward() else turnBack()
         }
         return true
     }
@@ -304,10 +372,28 @@ class ReaderActivity : FragmentActivity() {
             }
             MotionEvent.ACTION_UP -> {
                 val dx = abs(event.x - downX)
-                if (dx > ViewConfiguration.get(this).scaledTouchSlop * 2 && dx > abs(event.y - downY)) readerMoved()
+                if (dx > ViewConfiguration.get(this).scaledTouchSlop * 2 && dx > abs(event.y - downY)) {
+                    readerMoved()
+                    if (state.chrome && state.panel == Panel.None) setChrome(false)
+                }
             }
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    /** The bars and the phone's own status and navigation bars come and go together. */
+    fun setChrome(shown: Boolean) {
+        state = state.copy(chrome = shown)
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (shown) bars.show(WindowInsetsCompat.Type.systemBars()) else bars.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            // Before Android 11, hiding through the controller lays the window out again on every frame
+            // and freezes the reader. The window flag hides the status bar once.
+            val flag = WindowManager.LayoutParams.FLAG_FULLSCREEN
+            if (shown) window.clearFlags(flag) else window.addFlags(flag)
+        }
     }
 
     fun show(panel: Panel) {
@@ -372,18 +458,37 @@ class ReaderActivity : FragmentActivity() {
 
     /* Bookmarks and highlights */
 
+    /** Marks the page, or takes the mark off again. */
     fun bookmark() {
         val navigator = navigator ?: return
         lifecycleScope.launch {
             val here = navigator.currentLocator.value
-            val locator = locators?.toBook(here.copy(text = Locator.Text())) ?: return@launch
-            babel.sync.putHighlight(
-                bookId,
-                HighlightBody(UUID.randomUUID().toString(), "bookmark", now(), locator),
-            )
+            val page = pageAt(navigator, here) ?: return@launch
+            val marked = state.highlights.filter { it.kind == "bookmark" && page.holds(it.place()) }
+            if (marked.isNotEmpty()) {
+                marked.forEach { babel.sync.deleteHighlight(bookId, it.id) }
+                toast("Bookmark removed")
+            } else {
+                // The words at the top of the page, so that the Kobo can find the place too.
+                val words = navigator.firstVisibleElementLocator()?.text ?: Locator.Text()
+                val locator = locators?.toBook(here.copy(text = words), exactLimit = POSITION_EXACT) ?: return@launch
+                babel.sync.putHighlight(
+                    bookId,
+                    HighlightBody(UUID.randomUUID().toString(), "bookmark", now(), locator),
+                )
+                toast("Page bookmarked")
+            }
+            state = state.copy(page = page)
             babel.library.syncNow()
-            Toast.makeText(this@ReaderActivity, "Bookmarked", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
+    /** The contents title for a place in the book, if it has one. */
+    fun chapterAt(spineIndex: Int): String? {
+        val start = chapters.lastOrNull { it.first <= spineIndex }?.first ?: return null
+        return chapters.first { it.first == start }.second
     }
 
     fun update(row: HighlightRow, colour: String = row.color, note: String? = row.note) {
@@ -478,7 +583,14 @@ class ReaderActivity : FragmentActivity() {
 
     fun turnForward() {
         readerMoved()
+        if (state.chrome) setChrome(false)
         navigator?.goForward()
+    }
+
+    fun turnBack() {
+        readerMoved()
+        if (state.chrome) setChrome(false)
+        navigator?.goBackward()
     }
 
     companion object {
@@ -488,6 +600,9 @@ class ReaderActivity : FragmentActivity() {
         private const val MOVE_WINDOW_MS = 2_000L
         private const val POSITION_EXACT = 64
         private const val MAX_RESULTS = 200
+        private const val EDGE = 0.25f
+        private const val SPAN_TRIES = 5
+        private const val SPAN_WAIT_MS = 200L
         private val PAGE = View.generateViewId()
 
     }

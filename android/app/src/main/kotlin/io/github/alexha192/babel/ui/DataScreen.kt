@@ -101,6 +101,12 @@ fun DataScreen(bookCount: Int) {
                         "$bookCount books, kept as ordinary files in /books. Move or rename them and Babel keeps up.",
                     )
                 }
+                TextButton({
+                    scope.launch {
+                        message = "Syncing"
+                        message = if (app.library.refresh()) "Up to date." else null
+                    }
+                }) { Text("Sync now") }
             }
             Column {
                 SectionLabel("Works with other apps")

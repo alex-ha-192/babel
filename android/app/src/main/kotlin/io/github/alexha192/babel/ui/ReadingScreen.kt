@@ -83,14 +83,17 @@ fun ReadingScreen(books: List<BookRow>, open: (BookRow) -> Unit, toLibrary: () -
                     SegmentRow(index, others.size, onClick = { open(book) }) {
                         SegmentContent(
                             book.title,
-                            "${authors(book)}, ${percent(book)}%",
+                            listOf(authors(book), "${percent(book)}%").filter { it.isNotBlank() }.joinToString(", "),
                             serif = true,
                             leading = { Cover(book, 40.dp) },
+                            // An empty ring says nothing; show it once there is something to show.
                             trailing = {
-                                CircularWavyProgressIndicator(
-                                    progress = { book.totalProgression.toFloat() },
-                                    modifier = Modifier.size(40.dp),
-                                )
+                                if (percent(book) > 0) {
+                                    CircularWavyProgressIndicator(
+                                        progress = { book.totalProgression.toFloat() },
+                                        modifier = Modifier.size(40.dp),
+                                    )
+                                }
                             },
                         )
                     }
