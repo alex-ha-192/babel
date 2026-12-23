@@ -41,6 +41,7 @@ var (
 	ErrInvalidToken     = errors.New("invalid token")
 	ErrDeviceRemoved    = errors.New("device removed")
 	ErrNotFound         = errors.New("not found")
+	ErrSessionEnded     = errors.New("session ended")
 	ErrInvalid          = errors.New("invalid value")
 )
 
@@ -61,6 +62,10 @@ type Service struct {
 	setupCode string
 	// watchers cancel a device's open requests when it is removed (S-8).
 	watchers map[string]map[*context.CancelFunc]struct{}
+
+	// checked, set by tests, runs after a secret has been accepted and before
+	// anything is written for it.
+	checked func()
 }
 
 // New prepares the service. now may be nil.
@@ -213,24 +218,50 @@ func (s *Service) Setup(ctx context.Context, addr, code, username, password stri
 	s.setupCode = ""
 	s.mu.Unlock()
 	s.Audit(ctx, "setup", addr, "")
-	return s.newSession(ctx, "")
+	return s.newSession(ctx, "", 1)
 }
 
-func (s *Service) owner(ctx context.Context) (name, hash string, err error) {
-	err = s.db.R.QueryRowContext(ctx, "SELECT username, password FROM owner WHERE id = 1").Scan(&name, &hash)
+type account struct {
+	name, hash string
+	version    int64
+}
+
+func (s *Service) owner(ctx context.Context) (account, error) {
+	var a account
+	err := s.db.R.QueryRowContext(ctx, "SELECT username, password, version FROM owner WHERE id = 1").Scan(&a.name, &a.hash, &a.version)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", nil
+		return account{}, nil
 	}
-	return name, hash, err
+	return a, err
+}
+
+// unchanged fails if the password has changed since version was read. Call it
+// inside the transaction that writes what the password unlocked.
+func unchanged(ctx context.Context, tx *sql.Tx, version int64) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM owner WHERE version = ?", version).Scan(&n); err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrWrongCredentials
+	}
+	return nil
+}
+
+func (s *Service) afterCheck() {
+	if s.checked != nil {
+		s.checked()
+	}
 }
 
 // checkPassword takes the same time whether or not the username exists (S-3).
-func (s *Service) checkPassword(ctx context.Context, username, password string) (bool, error) {
-	name, hash, err := s.owner(ctx)
+// It returns the password version that was checked.
+func (s *Service) checkPassword(ctx context.Context, username, password string) (bool, int64, error) {
+	o, err := s.owner(ctx)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
-	known := hash != ""
+	known, hash := o.hash != "", o.hash
 	if !known {
 		hash = s.dummy
 	}
@@ -238,5 +269,5 @@ func (s *Service) checkPassword(ctx context.Context, username, password string) 
 		password = ""
 	}
 	ok, err := s.hasher.verify(ctx, hash, password)
-	return ok && known && subtle.ConstantTimeCompare(hashOf(name), hashOf(username)) == 1, err
+	return ok && known && subtle.ConstantTimeCompare(hashOf(o.name), hashOf(username)) == 1, o.version, err
 }

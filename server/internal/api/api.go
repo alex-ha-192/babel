@@ -52,6 +52,8 @@ const (
 	cookieName = "__Host-babel"
 	prefix     = "/api/v1"
 	maxJSON    = 1 << 20
+	// Anyone can send to the public routes, so what they may send is tiny.
+	maxPublicJSON = 8 << 10
 )
 
 type principal struct {
@@ -149,6 +151,8 @@ func translate(err error) *apiError {
 		return fail(409, "already_set_up", "Babel is already set up.")
 	case errors.Is(err, auth.ErrWrongSetupCode):
 		return fail(403, "wrong_setup_code", "Wrong setup code. It is in the server log.")
+	case errors.Is(err, auth.ErrSessionEnded):
+		return errUnauthorized
 	case errors.Is(err, auth.ErrNotFound):
 		return errNotFound
 	case errors.Is(err, auth.ErrInvalid):
@@ -265,6 +269,9 @@ func (s *Server) authenticate(ctx context.Context, r *http.Request, allow caller
 
 func (s *Server) wrap(rt route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if rt.allow&anon != 0 {
+			r.Body = http.MaxBytesReader(w, r.Body, maxPublicJSON)
+		}
 		p, err := s.authenticate(r.Context(), r, rt.allow)
 		if err == nil {
 			err = rt.serve(w, r, p)

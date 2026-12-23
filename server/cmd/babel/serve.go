@@ -23,6 +23,7 @@ func newHTTPServer(h http.Handler) *http.Server {
 		IdleTimeout:       60 * time.Second,
 		// Go adds 4 KiB of slack, so this allows 16 KiB of headers.
 		MaxHeaderBytes: 12 << 10,
+		HTTP2:          &http.HTTP2Config{MaxConcurrentStreams: 32},
 		TLSConfig:      &tls.Config{MinVersion: tls.VersionTLS12},
 		ErrorLog:       slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug),
 	}
@@ -61,9 +62,9 @@ func serve(ctx context.Context, cfg config) error {
 	done := make(chan error, 1)
 	go func() {
 		if cfg.cert != "" {
-			done <- srv.ServeTLS(ln, cfg.cert, cfg.key)
+			done <- srv.ServeTLS(limit(ln, maxConns), cfg.cert, cfg.key)
 		} else {
-			done <- srv.Serve(ln)
+			done <- srv.Serve(limit(ln, maxConns))
 		}
 	}()
 	slog.Info("listening", "address", ln.Addr().String(), "tls", cfg.cert != "")
