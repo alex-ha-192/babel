@@ -25,6 +25,7 @@ import (
 	"babel/internal/epub"
 	"babel/internal/library"
 	"babel/internal/plain"
+	"babel/internal/reading"
 	"babel/internal/store"
 )
 
@@ -87,6 +88,7 @@ type Server struct {
 	auth *auth.Service
 	lib  *library.Library
 	find *details.Finder
+	read *reading.Service
 
 	mu        sync.Mutex
 	uploading map[string]bool // one upload at a time per session
@@ -94,9 +96,12 @@ type Server struct {
 	freeBytes func() (uint64, error)
 }
 
+// Reading is the service behind sync, for housekeeping.
+func (s *Server) Reading() *reading.Service { return s.read }
+
 // New returns a server. free reports the space left where uploads and books are written.
 func New(db *store.DB, a *auth.Service, lib *library.Library, find *details.Finder, free func() (uint64, error)) *Server {
-	return &Server{db: db, auth: a, lib: lib, find: find, freeBytes: free, uploading: map[string]bool{}, public: map[string]int{}}
+	return &Server{db: db, auth: a, lib: lib, find: find, read: reading.New(db, lib, a.Now), freeBytes: free, uploading: map[string]bool{}, public: map[string]int{}}
 }
 
 func (s *Server) routes() []route {
@@ -131,6 +136,7 @@ func (s *Server) routes() []route {
 		{"POST", "/books/{id}/match", libraryWrite, s.useMatch},
 		{"GET", "/match-covers/{match_id}", libraryWrite, s.matchCover},
 		{"GET", "/export/{what}", export, s.exportFile},
+		{"POST", "/sync", syncScope, s.sync},
 	}
 }
 
@@ -171,6 +177,8 @@ func translate(err error) *apiError {
 		e := fail(409, "duplicate_book", "This book is already in the library.")
 		e.bookID = dup.ID
 		return e
+	case errors.Is(err, reading.ErrExpired):
+		return fail(409, "cursor_expired", "Sync again from the start.")
 	case errors.Is(err, covers.ErrBadImage):
 		return fail(422, "bad_image", "That is not a usable picture.")
 	case errors.Is(err, library.ErrNotFound), errors.Is(err, details.ErrNoMatch):

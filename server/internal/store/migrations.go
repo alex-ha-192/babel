@@ -79,4 +79,44 @@ CREATE TABLE changes (
 ALTER TABLE books ADD COLUMN cover_own INTEGER NOT NULL DEFAULT 0;
 -- How often details were started, so a book that crashed us isn't retried.
 ALTER TABLE books ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
+`, `
+CREATE TABLE reading (
+	book_id TEXT PRIMARY KEY,
+	-- The last status the reader chose, and the last page turn. The status
+	-- shown is worked out from both, so the order they arrive in doesn't matter.
+	chosen TEXT,
+	chosen_at INTEGER NOT NULL DEFAULT 0,
+	chosen_op TEXT NOT NULL DEFAULT '',
+	read_at INTEGER NOT NULL DEFAULT 0,
+	read_op TEXT NOT NULL DEFAULT '',
+	device_id TEXT,
+	total REAL,
+	locator TEXT
+);
+CREATE TABLE highlights (
+	id TEXT PRIMARY KEY,
+	book_id TEXT NOT NULL,
+	updated_at INTEGER NOT NULL,
+	op TEXT NOT NULL,
+	-- when it was deleted, by the server's clock; the body is kept a while
+	deleted INTEGER,
+	body TEXT NOT NULL
+);
+CREATE INDEX highlights_book ON highlights (book_id);
+CREATE TABLE history (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	book_id TEXT NOT NULL,
+	device_id TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	status TEXT NOT NULL,
+	total REAL
+);
+CREATE INDEX history_book ON history (book_id, device_id, at);
+CREATE TABLE ops (
+	id TEXT PRIMARY KEY,
+	hash BLOB NOT NULL,
+	outcome TEXT NOT NULL,
+	reason TEXT NOT NULL,
+	at INTEGER NOT NULL
+);
 `}

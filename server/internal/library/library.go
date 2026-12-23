@@ -385,7 +385,18 @@ func (l *Library) change(ctx context.Context, id, query string, args ...any) err
 
 // revive brings back a removed book under its old ID.
 func (l *Library) revive(ctx context.Context, old Book, p string, mtime int64) (Book, error) {
-	err := l.change(ctx, old.ID, "UPDATE books SET deleted = NULL, path = ?, mtime = ? WHERE id = ?", p, mtime, old.ID)
+	err := l.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE books SET deleted = NULL, path = ?, mtime = ? WHERE id = ?", p, mtime, old.ID); err != nil {
+			return err
+		}
+		// Devices dropped what they knew of the book, so send it all again.
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO changes (kind, id)
+			SELECT 'reading', book_id FROM reading WHERE book_id = ?1
+			UNION ALL SELECT 'highlight', id FROM highlights WHERE book_id = ?1`, old.ID); err != nil {
+			return err
+		}
+		return store.Touch(ctx, tx, "book", old.ID)
+	})
 	if err != nil {
 		return Book{}, err
 	}
@@ -498,6 +509,9 @@ func (l *Library) ByTitle(ctx context.Context, query string) ([]Book, error) {
 			!slices.ContainsFunc(b.Authors, func(a string) bool { return strings.Contains(strings.ToLower(a), query) })
 	}), err
 }
+
+// FileName makes a safe file name from text that came from a book.
+func FileName(s, fallback string) string { return fileName(s, fallback) }
 
 // File opens a book's bytes for reading.
 func (l *Library) File(ctx context.Context, id string) (Book, *os.File, error) {
