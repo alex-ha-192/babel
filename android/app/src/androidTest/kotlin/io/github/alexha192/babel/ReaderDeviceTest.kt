@@ -246,8 +246,14 @@ class ReaderDeviceTest {
             val before = evaluate(scenario, "window.scrollX")
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_VOLUME_DOWN)
             waitFor("the next page") { evaluate(scenario, "window.scrollX") != before }
+            SystemClock.sleep(1_000)
+            val next = evaluate(scenario, "window.scrollX")
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_VOLUME_UP)
-            waitFor("the previous page") { evaluate(scenario, "window.scrollX") == before }
+            runCatching { waitFor("the previous page") { evaluate(scenario, "window.scrollX") == before } }
+                .onFailure {
+                    val now = evaluate(scenario, "window.scrollX + ' of ' + window.innerWidth")
+                    throw AssertionError("no previous page: before=$before next=$next now=$now", it)
+                }
             assertEquals(volume, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
             assertTrue(connections.get() == 0)
         }
