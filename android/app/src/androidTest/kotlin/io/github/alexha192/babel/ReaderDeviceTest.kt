@@ -116,7 +116,12 @@ class ReaderDeviceTest {
     private fun open(id: String, test: (ActivityScenario<ReaderActivity>) -> Unit) {
         val intent = Intent(context, ReaderActivity::class.java).putExtra(ReaderActivity.BOOK_ID, id)
         ActivityScenario.launch<ReaderActivity>(intent).use { scenario ->
-            waitFor("the page to load") { evaluate(scenario, "document.body ? 'yes' : 'no'") == "\"yes\"" }
+            // The first load is replaced once the guard is in place, so a body alone may be the page on its
+            // way out. Readium's script only runs in the guarded one.
+            waitFor("the guarded page to load") {
+                evaluate(scenario, "typeof readium === 'object' && document.readyState === 'complete' ? 'yes' : 'no'") ==
+                    "\"yes\""
+            }
             test(scenario)
         }
     }
