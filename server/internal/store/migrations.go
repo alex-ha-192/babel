@@ -74,4 +74,7 @@ CREATE TABLE changes (
 	id TEXT NOT NULL,
 	UNIQUE (kind, id)
 );
+`, `
+-- A cover the owner chose is never replaced.
+ALTER TABLE books ADD COLUMN cover_own INTEGER NOT NULL DEFAULT 0;
 `}

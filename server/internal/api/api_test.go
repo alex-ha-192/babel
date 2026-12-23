@@ -17,6 +17,7 @@ import (
 
 	"babel/internal/auth"
 	"babel/internal/contract"
+	"babel/internal/details"
 	"babel/internal/library"
 	"babel/internal/store"
 )
@@ -30,6 +31,7 @@ type fixture struct {
 	code  string
 
 	lib         *library.Library
+	find        *details.Finder
 	books, data string
 	free        uint64
 }
@@ -62,7 +64,8 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(lib.Close)
 	f.lib, f.free = lib, 100<<30
-	f.srv = New(db, a, lib, func() (uint64, error) { return f.free, nil })
+	f.find = details.New(lib, nil)
+	f.srv = New(db, a, lib, f.find, func() (uint64, error) { return f.free, nil })
 	f.h = Protect(f.srv.Handler())
 	if f.spec, err = contract.Load("../../../docs/plan/openapi.yaml"); err != nil {
 		t.Fatal(err)

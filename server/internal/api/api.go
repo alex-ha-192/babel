@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"babel/internal/auth"
+	"babel/internal/covers"
+	"babel/internal/details"
 	"babel/internal/epub"
 	"babel/internal/library"
 	"babel/internal/plain"
@@ -83,6 +85,7 @@ type Server struct {
 	db   *store.DB
 	auth *auth.Service
 	lib  *library.Library
+	find *details.Finder
 
 	mu        sync.Mutex
 	uploading map[string]bool // one upload at a time per session
@@ -91,8 +94,8 @@ type Server struct {
 }
 
 // New returns a server. free reports the space left where uploads and books are written.
-func New(db *store.DB, a *auth.Service, lib *library.Library, free func() (uint64, error)) *Server {
-	return &Server{db: db, auth: a, lib: lib, freeBytes: free, uploading: map[string]bool{}, public: map[string]int{}}
+func New(db *store.DB, a *auth.Service, lib *library.Library, find *details.Finder, free func() (uint64, error)) *Server {
+	return &Server{db: db, auth: a, lib: lib, find: find, freeBytes: free, uploading: map[string]bool{}, public: map[string]int{}}
 }
 
 func (s *Server) routes() []route {
@@ -121,6 +124,11 @@ func (s *Server) routes() []route {
 		{"PATCH", "/books/{id}", libraryWrite, s.editBook},
 		{"DELETE", "/books/{id}", libraryWrite, s.removeBook},
 		{"GET", "/books/{id}/file", libraryRead, s.bookFile},
+		{"GET", "/books/{id}/cover/{variant}", libraryRead, s.cover},
+		{"PUT", "/books/{id}/cover", libraryWrite, s.putCover},
+		{"GET", "/books/{id}/matches", libraryWrite, s.matches},
+		{"POST", "/books/{id}/match", libraryWrite, s.useMatch},
+		{"GET", "/match-covers/{match_id}", libraryWrite, s.matchCover},
 	}
 }
 
@@ -161,7 +169,9 @@ func translate(err error) *apiError {
 		e := fail(409, "duplicate_book", "This book is already in the library.")
 		e.bookID = dup.ID
 		return e
-	case errors.Is(err, library.ErrNotFound):
+	case errors.Is(err, covers.ErrBadImage):
+		return fail(422, "bad_image", "That is not a usable picture.")
+	case errors.Is(err, library.ErrNotFound), errors.Is(err, details.ErrNoMatch):
 		return errNotFound
 	case errors.As(err, &ae):
 		return ae

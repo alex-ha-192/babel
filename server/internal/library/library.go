@@ -68,6 +68,8 @@ type Library struct {
 	now   func() time.Time
 	// one import, scan or removal at a time (S-27)
 	mu sync.Mutex
+	// added is signalled when a book is waiting for its details.
+	added chan struct{}
 	// check is replaced in tests.
 	check func(context.Context, io.ReaderAt, int64) (*epub.Book, error)
 }
@@ -90,8 +92,8 @@ func Open(db *store.DB, booksDir, dataDir string, now func() time.Time) (*Librar
 	if err != nil {
 		return nil, err
 	}
-	l := &Library{db: db, books: books, data: data, now: now, check: epub.Check}
-	for _, d := range []string{"incoming", "trash"} {
+	l := &Library{db: db, books: books, data: data, now: now, check: epub.Check, added: make(chan struct{}, 1)}
+	for _, d := range []string{"incoming", "trash", "covers"} {
 		if err := data.MkdirAll(d, 0o700); err != nil {
 			return nil, err
 		}
@@ -347,7 +349,7 @@ func null[T comparable](v T) any {
 }
 
 func (l *Library) insert(ctx context.Context, b *Book) error {
-	b.ID, b.State, b.Added, b.SortTitle = auth.NewID(), "ready", l.now(), sortTitle(b.Title)
+	b.ID, b.State, b.Added, b.SortTitle = auth.NewID(), Finding, l.now(), sortTitle(b.Title)
 	if b.Authors == nil {
 		b.Authors = []string{}
 	}
@@ -355,7 +357,7 @@ func (l *Library) insert(ctx context.Context, b *Book) error {
 	if err != nil {
 		return err
 	}
-	return l.db.Tx(ctx, func(tx *sql.Tx) error {
+	err = l.db.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx,
 			"INSERT INTO books ("+columns+") VALUES (?,?,?,?,?,?,?,?,?,?,0,0,?,?,?,?,?,NULL)",
 			b.ID, b.State, b.Title, string(authors), b.SortTitle, null(b.Year), null(b.Language), null(b.Description),
@@ -364,6 +366,10 @@ func (l *Library) insert(ctx context.Context, b *Book) error {
 		}
 		return store.Touch(ctx, tx, "book", b.ID)
 	})
+	if err == nil {
+		l.wake()
+	}
+	return err
 }
 
 // change runs one update of a book and records it for sync.
@@ -593,6 +599,10 @@ func (l *Library) PurgeTrash() error {
 		}
 		if old {
 			if err := l.data.RemoveAll("trash/" + d.Name()); err != nil {
+				return err
+			}
+			// A removed book's covers go with its file.
+			if err := l.data.RemoveAll("covers/" + d.Name()); err != nil {
 				return err
 			}
 		}
