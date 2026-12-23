@@ -1,0 +1,18 @@
+{
+  "name": "settings_patch",
+  "request": {
+    "method": "PATCH",
+    "path": "/api/v1/settings",
+    "auth": "web",
+    "body": {
+      "opds": true
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "opds": true,
+      "koreader_sync": true
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "session_get",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/session",
+    "auth": "web"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "username": "owner",
+      "expires_at": "2027-02-04T09:00:00.000Z",
+      "reauthenticated_at": "2027-01-05T09:00:00.000Z"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "session_delete",
+  "request": {
+    "method": "DELETE",
+    "path": "/api/v1/session",
+    "auth": "web"
+  },
+  "response": {
+    "status": 204
+  }
+}

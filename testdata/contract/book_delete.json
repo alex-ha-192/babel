@@ -1,0 +1,11 @@
+{
+  "name": "book_delete",
+  "request": {
+    "method": "DELETE",
+    "path": "/api/v1/books/00000001-0000-4000-8000-000000000001",
+    "auth": "web"
+  },
+  "response": {
+    "status": 204
+  }
+}

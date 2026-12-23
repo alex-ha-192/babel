@@ -1,0 +1,65 @@
+{
+  "name": "sync_disabled",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/sync",
+    "auth": "device",
+    "body": {
+      "cursor": "c1",
+      "client_now": "2027-01-05T10:00:00.000Z",
+      "ops": [
+        {
+          "op_id": "0000010a-0000-4000-8000-00000000010a",
+          "type": "status",
+          "book_id": "00000001-0000-4000-8000-000000000001",
+          "at": "2027-01-05T09:00:00.000Z",
+          "status": "reading"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "cursor": "c2",
+      "more": false,
+      "server_now": "2027-01-05T10:00:00.000Z",
+      "results": [
+        {
+          "op_id": "0000010a-0000-4000-8000-00000000010a",
+          "outcome": "rejected",
+          "reason": "sync_disabled"
+        }
+      ],
+      "settings": {
+        "opds": false,
+        "koreader_sync": false
+      },
+      "books": [
+        {
+          "id": "00000001-0000-4000-8000-000000000001",
+          "deleted": false,
+          "state": "ready",
+          "title": "The Time Machine",
+          "authors": [
+            "H. G. Wells"
+          ],
+          "sort_title": "time machine",
+          "year": 1895,
+          "language": "en",
+          "description": "A man travels far into the future.",
+          "isbn": null,
+          "added_at": "2027-01-05T09:00:00.000Z",
+          "cover_version": 1,
+          "file": {
+            "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "size": 183204,
+            "format": "epub"
+          }
+        }
+      ],
+      "reading": [],
+      "highlights": []
+    }
+  }
+}

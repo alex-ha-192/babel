@@ -1,0 +1,17 @@
+{
+  "name": "error_invalid_token",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/devices/self",
+    "auth": "device"
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": "invalid_token",
+        "message": "invalid token"
+      }
+    }
+  }
+}

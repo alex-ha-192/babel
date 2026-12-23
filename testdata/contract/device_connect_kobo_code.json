@@ -1,0 +1,34 @@
+{
+  "name": "device_connect_kobo_code",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/devices",
+    "auth": "none",
+    "body": {
+      "username": "owner",
+      "secret": "abcde-fghjk",
+      "kind": "kobo",
+      "name": "Kobo Libra 2",
+      "client_version": "0.1.0"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "device": {
+        "id": "000000d2-0000-4000-8000-0000000000d2",
+        "kind": "kobo",
+        "name": "Kobo Libra 2",
+        "client_version": "0.1.0",
+        "created_at": "2027-01-05T08:00:00.000Z",
+        "last_seen_at": "2027-01-05T10:00:00.000Z",
+        "scopes": [
+          "library:read",
+          "sync",
+          "self"
+        ]
+      },
+      "token": "bbl_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "error_too_many_attempts",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/devices",
+    "auth": "none",
+    "body": {
+      "username": "owner",
+      "secret": "x",
+      "kind": "kobo",
+      "name": "K",
+      "client_version": "1"
+    }
+  },
+  "response": {
+    "status": 429,
+    "headers": {
+      "Retry-After": "60"
+    },
+    "body": {
+      "error": {
+        "code": "too_many_attempts",
+        "message": "too many attempts"
+      }
+    }
+  }
+}

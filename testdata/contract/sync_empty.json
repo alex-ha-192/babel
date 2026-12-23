@@ -1,0 +1,29 @@
+{
+  "name": "sync_empty",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/sync",
+    "auth": "device",
+    "body": {
+      "cursor": "c2",
+      "client_now": "2027-01-05T10:00:00.000Z",
+      "ops": []
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "cursor": "c2",
+      "more": false,
+      "server_now": "2027-01-05T10:00:00.000Z",
+      "results": [],
+      "settings": {
+        "opds": false,
+        "koreader_sync": true
+      },
+      "books": [],
+      "reading": [],
+      "highlights": []
+    }
+  }
+}

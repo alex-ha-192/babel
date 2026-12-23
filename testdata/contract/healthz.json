@@ -1,0 +1,14 @@
+{
+  "name": "healthz",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/healthz",
+    "auth": "none"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "status": "ok"
+    }
+  }
+}
