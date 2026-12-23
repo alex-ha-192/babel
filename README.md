@@ -1,6 +1,5 @@
 # Babel
 
-[![Server tests](https://github.com/alex-ha-192/babel/actions/workflows/server.yml/badge.svg)](https://github.com/alex-ha-192/babel/actions/workflows/server.yml)
 [![Licence: AGPL v3](https://img.shields.io/badge/licence-AGPLv3-blue.svg)](LICENSE)
 
 Your own e-book library, on your own server. Drop in EPUB files, read them on your phone or Kobo, and carry on from the same paragraph on either one.
@@ -39,7 +38,7 @@ Babel is young, so keep your own copy of your books. It has some limits:
 You need a Linux machine that stays on, Docker with Compose and Buildx, and a Tailscale account.
 
 1. [Set up the server](docs/setup.md). It takes about half an hour.
-2. Install the Android app from a [release](https://github.com/alex-ha-192/babel/releases), if there is one, or [build it](android/README.md).
+2. [Build the Android app](android/README.md) and install it. There is no ready-made download yet.
 3. [Add the plugin to your Kobo](koreader/README.md).
 
 To try the server on your own computer first, with three sample books, you need only [Go](https://go.dev/dl/):

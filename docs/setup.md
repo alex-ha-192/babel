@@ -120,7 +120,7 @@ Drop EPUB or KEPUB files on the web page. Books copied into `deploy/books` are p
 
 For a phone or a Kobo, open **Devices** on the web page, then **Add a phone or Kobo**. On the device, enter the address, your username, and the one-time code in place of the password. See [the KOReader plugin](../koreader/README.md) for the Kobo.
 
-The Android app is attached to each [release](https://github.com/alex-ha-192/babel/releases).
+The Android app has no ready-made download yet. [Build it](../android/README.md) and install it on your phone.
 
 A Kobo needs Tailscale of its own. Give it an auth key tagged `tag:kobo`, so that it can only reach Babel.
 

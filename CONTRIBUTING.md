@@ -28,6 +28,8 @@ npx playwright install chromium
 BABEL_BIN=/tmp/babel npm test
 ```
 
+Keep a pull request in draft while you work on it. The slow Android device tests run only once it is marked ready.
+
 ## Rules for changes
 
 1. **Don't weaken a security check to make something work.** If a change touches a requirement in the [security design](docs/security.md), name its ID and include a test.
